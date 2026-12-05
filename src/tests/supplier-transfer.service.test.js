@@ -229,6 +229,23 @@ describe('supplier Paystack transfer workflow', () => {
     expect(ledger.settleSupplierPayout).not.toHaveBeenCalled();
   });
 
+  test('ignores a delayed pending event after the payout is already paid', async () => {
+    payout.status = 'PAID';
+    payout.transfer_reference = 'obcsp-71-0123456789abcdef0123';
+
+    const result = await service.handleProviderTransferEvent({
+      reference: payout.transfer_reference,
+      amount: 25000,
+      currency: 'NGN',
+      status: 'pending'
+    });
+
+    expect(result.stale).toBe(true);
+    expect(payout.status).toBe('PAID');
+    expect(ledger.settleSupplierPayout).not.toHaveBeenCalled();
+    expect(ledger.releaseSupplierPayoutReservation).not.toHaveBeenCalled();
+  });
+
   test('releases the reservation when Paystack confirms transfer failure', async () => {
     payout.status = 'TRANSFER_PENDING';
     payout.transfer_reference = 'obcsp-71-0123456789abcdef0123';
