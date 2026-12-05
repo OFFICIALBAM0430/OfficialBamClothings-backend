@@ -5,9 +5,9 @@ jest.mock('../config/database', () => ({
 }));
 
 jest.mock('../models', () => ({
-  Refund: { findOne: jest.fn(), findByPk: jest.fn(), findAll: jest.fn() },
+  Refund: { create: jest.fn(), findOne: jest.fn(), findByPk: jest.fn(), findAll: jest.fn() },
   Order: { findByPk: jest.fn() },
-  Payment: { findByPk: jest.fn() },
+  Payment: { findByPk: jest.fn(), findOne: jest.fn() },
   MerchantRelease: { findOne: jest.fn() },
   SupplierPayout: { findOne: jest.fn() },
   User: {},
@@ -27,12 +27,16 @@ jest.mock('../services/supplier-payout.service', () => ({
 jest.mock('../services/notification-outbox.service', () => ({
   enqueueNotification: jest.fn().mockResolvedValue(undefined)
 }));
+jest.mock('../services/financial-audit-outbox.service', () => ({
+  enqueueFinancialAudit: jest.fn().mockResolvedValue(undefined)
+}));
 
 const { sequelize } = require('../config/database');
 const { Refund, Order, Payment, MerchantRelease, SupplierPayout } = require('../models');
 const { refundFromEscrow, refundFromMerchantPayable } = require('../services/escrow-ledger.service');
 const { cancelUnsentSupplierPayoutsForRefund } = require('../services/supplier-payout.service');
 const { enqueueNotification } = require('../services/notification-outbox.service');
+const { enqueueFinancialAudit } = require('../services/financial-audit-outbox.service');
 const { handleProviderRefundEvent } = require('../services/refund.service');
 
 const transaction = { LOCK: { UPDATE: 'UPDATE' } };
@@ -69,6 +73,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   setupTransaction();
   refund = makeRefund();
+  Refund.create.mockResolvedValue(refund);
   Refund.findOne.mockResolvedValue(refund);
   Refund.findByPk.mockResolvedValue(refund);
   Refund.findAll.mockResolvedValue([]);
@@ -83,6 +88,7 @@ beforeEach(() => {
     update: jest.fn(async (values) => values)
   });
   Payment.findByPk.mockResolvedValue({ amount_minor: '100000' });
+  Payment.findOne.mockResolvedValue({ id: 31, amount_minor: '100000', currency_code: 'NGN', provider_reference: 'PAY-REF-31' });
   SupplierPayout.findOne.mockResolvedValue(null);
 });
 
@@ -231,6 +237,36 @@ describe('refund and supplier payout interaction', () => {
     expect(refund.status).toBe('PROCESSED');
     expect(refund.completed_at).toBeTruthy();
     expect(result.refund.status).toBe('PROCESSED');
+  });
+
+  test('queues refund requested notification in the refund creation transaction', async () => {
+    process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: true,
+        data: { status: 'pending', id: 9004 }
+      })
+    });
+
+    const { requestRefund } = require('../services/refund.service');
+    await requestRefund({
+      orderId: 41,
+      amountMinor: 25000,
+      reason: 'Customer requested a return',
+      adminUserId: 4
+    });
+
+    expect(enqueueFinancialAudit).toHaveBeenCalledWith(expect.objectContaining({
+      transaction,
+      action: 'REFUND_REQUEST_CREATED'
+    }));
+    expect(enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      transaction,
+      userId: 17,
+      type: 'REFUND_REQUESTED',
+      dedupeKey: expect.stringMatching(/^refund-requested:/)
+    }));
   });
 
   test('blocks new customer refund requests while supplier transfer is in progress or paid', async () => {
