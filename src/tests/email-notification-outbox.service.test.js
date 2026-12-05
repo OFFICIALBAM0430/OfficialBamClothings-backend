@@ -9,7 +9,8 @@ jest.mock('../config/database', () => ({
 }));
 jest.mock('../models', () => ({
   EmailNotificationOutbox: { findOrCreate: jest.fn(), findAll: jest.fn(), findOne: jest.fn(), findByPk: jest.fn(), update: jest.fn() },
-  User: { findByPk: jest.fn() }
+  User: { findByPk: jest.fn() },
+  NotificationPreference: { findOne: jest.fn() }
 }));
 jest.mock('../config/email', () => ({
   sendTransactionalEmail: jest.fn(),
@@ -19,7 +20,7 @@ jest.mock('../config/email', () => ({
 }));
 
 const { sequelize } = require('../config/database');
-const { EmailNotificationOutbox, User } = require('../models');
+const { EmailNotificationOutbox, User, NotificationPreference } = require('../models');
 const { sendTransactionalEmail } = require('../config/email');
 const service = require('../services/email-notification-outbox.service');
 
@@ -55,6 +56,7 @@ describe('Brevo email notification outbox', () => {
     };
     EmailNotificationOutbox.findAll.mockResolvedValue([{ id: 'email-1' }]);
     EmailNotificationOutbox.findByPk.mockResolvedValue(row);
+    NotificationPreference.findOne.mockResolvedValue(null);
     User.findByPk.mockResolvedValue({
       id: 1, email: 'customer@example.com', email_verified_at: new Date(),
       first_name: 'Test', last_name: 'Customer'
@@ -73,6 +75,27 @@ describe('Brevo email notification outbox', () => {
       status: 'DELIVERED', attempts: 1
     }), { where: { id: 'email-1', status: 'PROCESSING' } });
     expect(result.delivered).toBe(1);
+  });
+
+  test('skips optional shipment emails when the customer opts out', async () => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+    const row = {
+      id: 'email-shipping', status: 'PENDING', attempts: 0, next_attempt_at: new Date(0),
+      user_id: 3, type: 'SHIPMENT_IN_TRANSIT',
+      update: jest.fn().mockResolvedValue(undefined)
+    };
+    EmailNotificationOutbox.findAll.mockResolvedValue([{ id: 'email-shipping' }]);
+    EmailNotificationOutbox.findByPk.mockResolvedValue(row);
+    User.findByPk.mockResolvedValue({
+      id: 3, email: 'customer@example.com', email_verified_at: new Date()
+    });
+    NotificationPreference.findOne.mockResolvedValue({ email_shipping_updates: false });
+    sequelize.transaction.mockImplementation(async (callback) => callback(transaction));
+
+    const result = await service.deliverEmailNotificationOutbox({ now: new Date() });
+    expect(sendTransactionalEmail).not.toHaveBeenCalled();
+    expect(row.update).toHaveBeenCalledWith({ status: 'SKIPPED', attempts: 1 }, { transaction });
+    expect(result.results[0].skipped).toBe(true);
   });
 
   test('does not send email to an unverified address', async () => {
