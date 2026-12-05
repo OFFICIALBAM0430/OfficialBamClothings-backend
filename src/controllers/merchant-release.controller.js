@@ -19,7 +19,10 @@ const markDelivered = async (req, res, next) => {
         return_window_ends_at: order.return_window_ends_at
       }
     });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    await recordFinancialAudit({ req, action: 'ORDER_DELIVERY_MARK_FAILED', entityType: 'ORDER', entityId: req.params.orderId, outcome: 'FAILURE', metadata: { reason_code: Number.isInteger(error.statusCode) ? `HTTP_${error.statusCode}` : 'INTERNAL_ERROR' } });
+    return next(error);
+  }
 };
 
 module.exports = { markDelivered };
