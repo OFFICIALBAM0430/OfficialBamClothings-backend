@@ -184,7 +184,7 @@ const login = async ({ email, password }) => {
     where: { email },
     include: [{ model: Role, as: 'role', attributes: ['name'] }]
   });
-  const passwordMatches = user ? await bcrypt.compare(password, user.password_hash) : false;
+  const passwordMatches = user && user.password_hash ? await bcrypt.compare(password, user.password_hash) : false;
   if (!user || !passwordMatches) {
     const error = new Error('Invalid email or password.');
     error.statusCode = 401;
