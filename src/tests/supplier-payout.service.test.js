@@ -33,6 +33,7 @@ const {
   releaseSupplierPayoutReservation
 } = require('../services/escrow-ledger.service');
 const service = require('../services/supplier-payout.service');
+const { enqueueFinancialAudit } = require('../services/financial-audit-outbox.service');
 
 const tx = { LOCK: { UPDATE: 'UPDATE' } };
 const eligibleOrder = {
@@ -85,6 +86,9 @@ describe('supplier payout approval workflow', () => {
     expect(payout.status).toBe('PENDING_APPROVAL');
     expect(payout.requested_by).toBe(3);
     expect(models.SupplierPayout.create).toHaveBeenCalledTimes(1);
+    expect(enqueueFinancialAudit).toHaveBeenCalledWith(expect.objectContaining({
+      transaction: tx, adminUserId: 3, action: 'SUPPLIER_PAYOUT_REQUEST_CREATED', entityId: 77
+    }));
   });
 
   test('blocks payout requests while the 48-hour return window is active', async () => {
@@ -143,6 +147,9 @@ describe('supplier payout approval workflow', () => {
     }, { transaction: tx });
     expect(approved.status).toBe('APPROVED_AWAITING_TRANSFER');
     expect(approved.approved_by).toBe(4);
+    expect(enqueueFinancialAudit).toHaveBeenCalledWith(expect.objectContaining({
+      transaction: tx, adminUserId: 4, action: 'SUPPLIER_PAYOUT_APPROVED', entityId: 77
+    }));
     expect(models.Order.findByPk.mock.invocationCallOrder[0]).toBeLessThan(
       models.SupplierPayout.findByPk.mock.invocationCallOrder[1]
     );
@@ -213,6 +220,9 @@ describe('supplier payout approval workflow', () => {
     expect(rejected.status).toBe('REJECTED');
     expect(rejected.rejected_by).toBe(4);
     expect(rejected.rejection_reason).toBe('Supplier invoice does not match');
+    expect(enqueueFinancialAudit).toHaveBeenCalledWith(expect.objectContaining({
+      transaction: tx, adminUserId: 4, action: 'SUPPLIER_PAYOUT_REJECTED', entityId: 79
+    }));
   });
 
   test('blocks a payout when a previous partial or full refund was processed', async () => {
