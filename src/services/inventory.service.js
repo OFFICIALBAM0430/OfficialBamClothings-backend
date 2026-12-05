@@ -122,7 +122,14 @@ const findOrCreateInventory = async ({
     transaction
   });
 
-  return inventory;
+  // findOrCreate does not guarantee that an existing row is locked. Always
+  // reload it under UPDATE lock before any stock quantity read-modify-write.
+  const lockedInventory = await Inventory.findByPk(inventory.id, {
+    transaction,
+    lock: transaction.LOCK.UPDATE
+  });
+  if (!lockedInventory) throw conflict('Inventory record could not be locked for stock update');
+  return lockedInventory;
 };
 
 const receiveStock = async ({
@@ -156,8 +163,9 @@ const receiveStock = async ({
         transaction
       });
 
-      const before = inventory.quantity_on_hand;
+      const before = Number(inventory.quantity_on_hand);
       const after = before + Number(quantity);
+      if (!Number.isSafeInteger(after)) throw conflict('Stock quantity exceeds the supported integer range');
 
       await inventory.update({
         quantity_on_hand: after
@@ -203,9 +211,10 @@ const adjustStock = async ({
 
     if (!inventory) throw notFound('Inventory record not found');
 
-    const before = inventory.quantity_on_hand;
+    const before = Number(inventory.quantity_on_hand);
     const after = before + Number(quantityChange);
 
+    if (!Number.isSafeInteger(after)) throw conflict('Stock quantity exceeds the supported integer range');
     if (after < 0) {
       throw conflict('Stock adjustment would make on-hand quantity negative');
     }
