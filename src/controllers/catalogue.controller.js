@@ -98,6 +98,10 @@ const updateCategory = async (req, res, next) => {
   try {
     const category = await Category.findByPk(req.params.id);
     if (!category) return res.status(404).json({ success: false, message: 'Category not found.' });
+    if (req.body.parent_id) {
+      const parent = await Category.findByPk(req.body.parent_id);
+      if (!parent || !parent.is_active) return res.status(400).json({ success: false, message: 'Parent category does not exist or is inactive.' });
+    }
     if (req.body.parent_id && Number(req.body.parent_id) === Number(category.id)) {
       return res.status(400).json({ success: false, message: 'A category cannot be its own parent.' });
     }
@@ -119,7 +123,10 @@ const createProduct = async (req, res, next) => {
   try {
     const category = await Category.findByPk(req.body.category_id);
     if (!category || !category.is_active) return res.status(400).json({ success: false, message: 'Select an active category.' });
-    const product = await Product.create({\n      ...req.body,\n      published_at: req.body.status === 'ACTIVE' ? new Date() : null\n    });
+    const product = await Product.create({
+      ...req.body,
+      published_at: req.body.status === 'ACTIVE' ? new Date() : null
+    });
     return res.status(201).json({ success: true, data: product });
   } catch (error) { return next(error); }
 };
