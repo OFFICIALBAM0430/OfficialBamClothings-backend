@@ -29,7 +29,7 @@ const ensureSystemAccount = async ({ code, name, type, currency }, transaction) 
 };
 
 const postJournal = async ({ referenceType, referenceId, description, currencyCode, entries }, options = {}) => {
-  if (!referenceType || !referenceId || !currencyCode || !Array.isArray(entries) || entries.length < 2) {
+  if (!referenceType || !referenceId || !/^[A-Z]{3}$/.test(currencyCode || '') || !Array.isArray(entries) || entries.length < 2) {
     throw fail(400, 'A journal reference, currency and at least two entries are required.');
   }
   const normalized = entries.map((entry) => ({
@@ -61,7 +61,10 @@ const postJournal = async ({ referenceType, referenceId, description, currencyCo
       transaction,
       lock: transaction.LOCK.UPDATE
     });
-    if (existing) return { transaction: existing, alreadyPosted: true };
+    if (existing) {
+      if (existing.currency_code !== currencyCode) throw fail(409, 'Journal reference already exists with a different currency.');
+      return { transaction: existing, alreadyPosted: true };
+    }
 
     const accounts = new Map();
     for (const entry of normalized) {
@@ -72,6 +75,17 @@ const postJournal = async ({ referenceType, referenceId, description, currencyCo
           type: entry.accountType,
           currency: currencyCode
         }, transaction));
+      }
+    }
+
+    if (Array.isArray(options.requiredBalances)) {
+      for (const requirement of options.requiredBalances) {
+        const account = accounts.get(requirement.accountCode);
+        const accountEntries = await LedgerEntry.findAll({ where: { account_id: account.id }, transaction });
+        const balance = accountEntries.reduce((total, entry) => total + (entry.entry_type === 'CREDIT' ? Number(entry.amount_minor) : -Number(entry.amount_minor)), 0);
+        if (!Number.isSafeInteger(balance) || balance < requirement.minimumMinor) {
+          throw fail(409, 'Insufficient escrow balance for this refund or release.');
+        }
       }
     }
 
@@ -121,7 +135,7 @@ const refundFromEscrow = ({ refundId, amountMinor, currencyCode }) => {
       { accountCode: `ORDER_ESCROW_${currencyCode}`, accountName: 'Customer order escrow liability', accountType: 'LIABILITY', entryType: 'DEBIT', amountMinor },
       { accountCode: `PAYMENT_CLEARING_${currencyCode}`, accountName: 'Payment provider clearing', accountType: 'ASSET', entryType: 'CREDIT', amountMinor }
     ]
-  });
+  }, { requiredBalances: [{ accountCode: `ORDER_ESCROW_${currencyCode}`, minimumMinor: Number(amountMinor) }] });
 };
 
 const releaseEscrowToMerchant = ({ releaseId, amountMinor, currencyCode }) => {
@@ -134,7 +148,7 @@ const releaseEscrowToMerchant = ({ releaseId, amountMinor, currencyCode }) => {
       { accountCode: `ORDER_ESCROW_${currencyCode}`, accountName: 'Customer order escrow liability', accountType: 'LIABILITY', entryType: 'DEBIT', amountMinor },
       { accountCode: `MERCHANT_PAYABLE_${currencyCode}`, accountName: 'Merchant payable', accountType: 'LIABILITY', entryType: 'CREDIT', amountMinor }
     ]
-  });
+  }, { requiredBalances: [{ accountCode: `ORDER_ESCROW_${currencyCode}`, minimumMinor: Number(amountMinor) }] });
 };
 
 module.exports = { postJournal, postPaymentToEscrow, refundFromEscrow, releaseEscrowToMerchant };
