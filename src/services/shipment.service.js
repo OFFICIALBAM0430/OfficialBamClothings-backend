@@ -72,13 +72,20 @@ const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlu
     }
   }
 
+  let providerTracking;
   try {
-    const providerTracking = await aftership.createTracking({
+    providerTracking = await aftership.createTracking({
       trackingNumber: shipment.tracking_number,
       carrierSlug: carrierSlug || null,
       orderId: order.id,
       orderNumber: order.order_number
     });
+  } catch (error) {
+    await shipment.update({ status: 'REGISTRATION_FAILED' });
+    throw error;
+  }
+
+  try {
     await sequelize.transaction(async (transaction) => {
       await shipment.update({
         provider_tracking_id: providerTracking.id,
@@ -105,6 +112,12 @@ const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlu
       });
     });
     return shipment;
+  } catch (error) {
+    // The carrier already accepted the tracking registration. Do not mark it
+    // as failed if only our local transaction/outbox insert failed.
+    console.error('Shipment state or notification outbox transaction failed:', shipment.id, error.message);
+    throw error;
+  }
   } catch (error) {
     await shipment.update({ status: 'REGISTRATION_FAILED' });
     throw error;
