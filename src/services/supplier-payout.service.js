@@ -71,7 +71,9 @@ const createSupplierPayoutRequest = async ({ orderId, supplierId, adminUserId })
           item.supplier_currency_code !== order.currency_code) {
         throw fail(409, 'Supplier cost snapshots are missing or use a different currency. This order requires manual cost review.');
       }
-      const lineCost = amount * Number(item.quantity);
+      const quantity = Number(item.quantity);
+      if (!Number.isSafeInteger(quantity) || quantity <= 0) throw fail(409, 'Supplier order item quantity is invalid.');
+      const lineCost = amount * quantity;
       if (!Number.isSafeInteger(lineCost)) throw fail(409, 'Supplier payout amount exceeds the supported safe integer range.');
       totalSupplierCost += lineCost;
       if (String(item.supplier_id) === String(supplier.id)) supplierAmount += lineCost;
