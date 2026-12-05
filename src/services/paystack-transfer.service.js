@@ -102,7 +102,7 @@ const initiateTransfer = async ({ amountMinor, recipientCode, reference, reason,
 };
 
 const finalizeTransfer = async ({ transferCode, otp }) => {
-  if (!/^TRF_[A-Za-z0-9]+$/.test(String(transferCode)) || !/^\\d{4,10}$/.test(String(otp))) {
+  if (!/^TRF_[A-Za-z0-9]+$/.test(String(transferCode)) || !/^\d{4,10}$/.test(String(otp))) {
     throw fail(400, 'A valid transfer code and OTP are required.');
   }
   return request('/transfer/finalize_transfer', {
