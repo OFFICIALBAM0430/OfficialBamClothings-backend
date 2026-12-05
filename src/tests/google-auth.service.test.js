@@ -122,7 +122,7 @@ describe('Google ID token verification', () => {
   });
 
   test('links a Google identity to an existing verified-email account without changing its role', async () => {
-    User.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({
+    const existingUser = {
       id: '31',
       role_id: '9',
       first_name: 'Existing',
@@ -134,12 +134,13 @@ describe('Google ID token verification', () => {
       role: { name: 'ADMIN' },
       save: jest.fn().mockResolvedValue(undefined),
       update: jest.fn().mockResolvedValue(undefined)
-    });
+    };
+    User.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(existingUser);
 
     const result = await signInWithGoogle(makeToken());
 
     expect(User.create).not.toHaveBeenCalled();
-    expect(User.findOne.mock.results[1].value.google_id).toBe('google-subject-123');
+    expect(existingUser.google_id).toBe('google-subject-123');
     expect(createSession).toHaveBeenCalled();
     expect(result.user.role).toBe('ADMIN');
   });
