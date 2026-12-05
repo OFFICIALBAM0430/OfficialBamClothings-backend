@@ -25,7 +25,7 @@ The notification outbox makes in-app notification delivery reliable for business
 - `SHIPMENT_EXCEPTION`: carrier reports an exception or failed delivery update.
 - `ORDER_DELIVERED`: carrier webhook confirms all shipments delivered and the order delivery state is committed.
 
-The worker currently delivers in-app notifications only. Email and push delivery are separate channels and are not claimed as implemented here.
+The in-app and Brevo email channels use separate outbox tables and workers. Each supported business event is enqueued into both outboxes in the originating business transaction. A Brevo outage does not block in-app delivery. The email worker sends only to users with a verified email address; unverified or missing addresses are marked `SKIPPED`. Email retries use exponential backoff and become `FAILED` after 10 attempts. The email worker uses the existing `src/config/email.js` Brevo client and does not expose provider response bodies or customer content through health monitoring. Push delivery is not implemented.
 
 ## Migration and activation
 
@@ -35,7 +35,7 @@ The migration has been created but has **not** been run:
 npx sequelize-cli db:migrate
 ```
 
-The notification worker remains disabled by default. After the migration succeeds, set:
+Both notification workers remain disabled by default. After all relevant migrations succeed, set:
 
 ```env
 NOTIFICATION_OUTBOX_ENABLED=true
