@@ -318,4 +318,4 @@ const logout = async (sessionId, userId) => {
   return { logged_out: true };
 };
 
-module.exports = { register, resendVerification, verifyEmail, login, refresh, logout, logoutAll };
+module.exports = { register, resendVerification, verifyEmail, login, refresh, logout, logoutAll, createSession };
