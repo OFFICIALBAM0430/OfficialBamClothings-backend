@@ -28,6 +28,7 @@ const Notification = require('./notification');
 const NotificationOutbox = require('./notificationOutbox');
 const EmailNotificationOutbox = require('./emailNotificationOutbox');
 const NotificationPreference = require('./notificationPreference');
+const WebhookEvent = require('./webhookEvent');
 const LedgerAccount = require('./ledgerAccount');
 const LedgerTransaction = require('./ledgerTransaction');
 const LedgerEntry = require('./ledgerEntry');
@@ -203,6 +204,7 @@ module.exports = {
   NotificationOutbox,
   EmailNotificationOutbox,
   NotificationPreference,
+  WebhookEvent,
   LedgerAccount,
   LedgerTransaction,
   LedgerEntry,
