@@ -13,6 +13,7 @@ jest.mock('../models', () => ({
   Supplier: { findByPk: jest.fn() },
   SupplierPayoutDestination: { findOne: jest.fn() },
   SupplierPayout: { findOne: jest.fn(), findByPk: jest.fn(), findAll: jest.fn(), create: jest.fn(), findAndCountAll: jest.fn() },
+  FinancialAuditOutbox: { create: jest.fn() },
   User: {}
 }));
 
