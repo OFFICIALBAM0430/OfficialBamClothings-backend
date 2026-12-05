@@ -26,6 +26,11 @@ const User = sequelize.define('User', {
       isEmail: true
     }
   },
+  google_id: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+    unique: true
+  },
   phone: {
     type: DataTypes.STRING(30),
     allowNull: true,
@@ -33,7 +38,7 @@ const User = sequelize.define('User', {
   },
   password_hash: {
     type: DataTypes.STRING(255),
-    allowNull: false
+    allowNull: true
   },
   status: {
     type: DataTypes.STRING(30),
