@@ -37,21 +37,38 @@ const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlu
     throw fail(409, 'Only a paid order can be shipped.');
   }
 
-  let shipment;
-  try {
-    shipment = await Shipment.create({
+  let shipment = await Shipment.findOne({
+    where: {
       order_id: order.id,
-      carrier_slug: carrierSlug ? carrierSlug.toLowerCase() : 'unrecognized',
-      tracking_number: trackingNumber.trim(),
       provider: 'AFTERSHIP',
+      tracking_number: trackingNumber.trim()
+    }
+  });
+  if (shipment) {
+    if (shipment.status !== 'REGISTRATION_FAILED') {
+      throw fail(409, 'This tracking number is already registered for this order.');
+    }
+    await shipment.update({
       status: 'REGISTERING',
+      carrier_slug: carrierSlug ? carrierSlug.toLowerCase() : shipment.carrier_slug,
       created_by: adminUserId
     });
-  } catch (error) {
-    if (error.name === 'SequelizeUniqueConstraintError') {
-      throw fail(409, 'This carrier tracking number is already registered.');
+  } else {
+    try {
+      shipment = await Shipment.create({
+        order_id: order.id,
+        carrier_slug: carrierSlug ? carrierSlug.toLowerCase() : 'unrecognized',
+        tracking_number: trackingNumber.trim(),
+        provider: 'AFTERSHIP',
+        status: 'REGISTERING',
+        created_by: adminUserId
+      });
+    } catch (error) {
+      if (error.name === 'SequelizeUniqueConstraintError') {
+        throw fail(409, 'This carrier tracking number is already registered.');
+      }
+      throw error;
     }
-    throw error;
   }
 
   try {
