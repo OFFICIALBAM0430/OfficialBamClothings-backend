@@ -19,7 +19,15 @@ module.exports = sequelize.define('SupplierPayout', {
   approved_at: { type: DataTypes.DATE, allowNull: true },
   rejected_at: { type: DataTypes.DATE, allowNull: true },
   cancelled_at: { type: DataTypes.DATE, allowNull: true },
-  cancellation_reason: { type: DataTypes.STRING(1000), allowNull: true }
+  cancellation_reason: { type: DataTypes.STRING(1000), allowNull: true },
+  transfer_reference: { type: DataTypes.STRING(50), allowNull: true, unique: true },
+  transfer_code: { type: DataTypes.STRING(100), allowNull: true },
+  transfer_provider_id: { type: DataTypes.STRING(100), allowNull: true },
+  transfer_status: { type: DataTypes.STRING(30), allowNull: true },
+  transfer_initiated_by: { type: DataTypes.BIGINT, allowNull: true },
+  transfer_initiated_at: { type: DataTypes.DATE, allowNull: true },
+  transfer_completed_at: { type: DataTypes.DATE, allowNull: true },
+  transfer_failure_reason: { type: DataTypes.STRING(1000), allowNull: true }
 }, {
   tableName: 'supplier_payouts',
   timestamps: true,
