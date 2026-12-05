@@ -25,7 +25,8 @@ const webhook = async (req, res) => {
     try {
       await supplierTransferService.handleProviderTransferEvent({
         ...event.data,
-        status: event.data.status || event.event.slice('transfer.'.length)
+        // The signed event name is authoritative; data.status may be stale.
+        status: event.event.slice('transfer.'.length).toLowerCase()
       });
     } catch (error) {
       console.error('Paystack supplier transfer webhook processing failed:', error.message);
