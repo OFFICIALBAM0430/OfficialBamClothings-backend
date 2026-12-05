@@ -113,28 +113,14 @@ const findOrCreateInventory = async ({
     supplier_id: supplierId
   };
 
-  let inventory = await Inventory.findOne({
+  // Sequelize uses an internal savepoint for findOrCreate when a transaction
+  // is supplied, so a concurrent unique-index conflict does not poison the
+  // outer stock-receipt transaction.
+  const [inventory] = await Inventory.findOrCreate({
     where,
-    transaction,
-    lock: transaction.LOCK.UPDATE
+    defaults: where,
+    transaction
   });
-
-  if (!inventory) {
-    try {
-      inventory = await Inventory.create(where, { transaction });
-    } catch (error) {
-      // A concurrent request may have inserted the unique stock row first.
-      if (error.name !== 'SequelizeUniqueConstraintError') throw error;
-
-      inventory = await Inventory.findOne({
-        where,
-        transaction,
-        lock: transaction.LOCK.UPDATE
-      });
-
-      if (!inventory) throw error;
-    }
-  }
 
   return inventory;
 };
