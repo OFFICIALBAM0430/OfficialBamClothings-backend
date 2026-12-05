@@ -11,6 +11,13 @@ module.exports = {
       type: DataTypes.DATE,
       allowNull: true
     });
+    await queryInterface.addColumn('orders', 'delivered_by', {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+      references: { model: 'users', key: 'id' },
+      onUpdate: 'CASCADE',
+      onDelete: 'SET NULL'
+    });
     await queryInterface.addIndex('orders', ['fulfilment_status', 'return_window_ends_at'], {
       name: 'orders_return_window_due_idx'
     });
@@ -36,6 +43,7 @@ module.exports = {
   async down(queryInterface) {
     await queryInterface.dropTable('merchant_releases');
     await queryInterface.removeIndex('orders', 'orders_return_window_due_idx');
+    await queryInterface.removeColumn('orders', 'delivered_by');
     await queryInterface.removeColumn('orders', 'return_window_ends_at');
     await queryInterface.removeColumn('orders', 'delivered_at');
   }
