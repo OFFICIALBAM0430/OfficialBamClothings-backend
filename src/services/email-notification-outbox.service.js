@@ -10,6 +10,7 @@ const EMAIL_EVENT_TYPES = new Set([
   'REFUND_PROCESSED', 'REFUND_FAILED', 'ORDER_SHIPPED', 'SHIPMENT_IN_TRANSIT',
   'SHIPMENT_OUT_FOR_DELIVERY', 'SHIPMENT_EXCEPTION', 'ORDER_DELIVERED'
 ]);
+const PROCESSING_LEASE_MS = 2 * 60 * 1000;
 
 const enqueueEmailNotification = async ({ transaction, userId, type, title, message, data = {}, dedupeKey }) => {
   if (!EMAIL_EVENT_TYPES.has(type)) return null;
@@ -32,46 +33,62 @@ const enqueueEmailNotification = async ({ transaction, userId, type, title, mess
 const deliverEmailNotificationOutbox = async ({ limit = 25, now = new Date() } = {}) => {
   const batchLimit = Math.min(Math.max(Number.parseInt(limit, 10) || 25, 1), 50);
   const candidates = await EmailNotificationOutbox.findAll({
-    where: { status: 'PENDING', next_attempt_at: { [Op.lte]: now } },
+    where: { [Op.or]: [
+      { status: 'PENDING', next_attempt_at: { [Op.lte]: now } },
+      { status: 'PROCESSING', next_attempt_at: { [Op.lte]: now } }
+    ] },
     attributes: ['id'], order: [['created_at', 'ASC'], ['id', 'ASC']], limit: batchLimit
   });
   const results = [];
   for (const candidate of candidates) {
+    let claimed;
     try {
-      const outcome = await sequelize.transaction(async (transaction) => {
+      claimed = await sequelize.transaction(async (transaction) => {
         const row = await EmailNotificationOutbox.findByPk(candidate.id, {
           transaction, lock: transaction.LOCK.UPDATE, skipLocked: true
         });
-        if (!row || row.status !== 'PENDING' ||
-            new Date(row.next_attempt_at).getTime() > now.getTime()) return 'SKIPPED';
+        if (!row || !['PENDING', 'PROCESSING'].includes(row.status) ||
+            new Date(row.next_attempt_at).getTime() > now.getTime()) return null;
         const user = await User.findByPk(row.user_id, { transaction });
         if (!user || !user.email || !user.email_verified_at) {
           await row.update({ status: 'SKIPPED', attempts: row.attempts + 1 }, { transaction });
-          return 'SKIPPED';
+          return { skipped: true };
         }
-
-        const name = [user.first_name, user.last_name].filter(Boolean).join(' ');
-        const orderId = row.data && row.data.order_id ? escapeHtml(String(row.data.order_id)) : null;
-        const htmlContent = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#101F3D"><div style="max-width:600px;margin:auto;padding:24px"><h2>OfficialBamClothings</h2><h3>${escapeHtml(row.title)}</h3><p>Hello ${escapeHtml(name)},</p><p>${escapeHtml(row.message)}</p>${orderId ? `<p>Order reference: ${orderId}</p>` : ''}<p>Sign in to your account for more details.</p></div></body></html>`;
-        await sendTransactionalEmail({
-          to: user.email, toName: name, subject: row.title, htmlContent,
-          textContent: `OfficialBamClothings — ${row.title}. ${row.message}${orderId ? ` Order reference: ${orderId}.` : ''}`,
-          tags: ['customer-notification', row.type.toLowerCase().replace(/_/g, '-')]
-        });
         await row.update({
-          status: 'DELIVERED', attempts: row.attempts + 1,
-          delivered_at: new Date(), last_error_code: null
+          status: 'PROCESSING',
+          next_attempt_at: new Date(Date.now() + PROCESSING_LEASE_MS)
         }, { transaction });
-        return 'DELIVERED';
+        return {
+          id: row.id, email: user.email,
+          name: [user.first_name, user.last_name].filter(Boolean).join(' '),
+          type: row.type, title: row.title, message: row.message,
+          data: row.data || {}, attempts: row.attempts
+        };
       });
-      results.push({ id: candidate.id, delivered: outcome === 'DELIVERED', skipped: outcome === 'SKIPPED' });
+      if (!claimed || claimed.skipped) {
+        results.push({ id: candidate.id, delivered: false, skipped: true });
+        continue;
+      }
+
+      const orderId = claimed.data.order_id ? escapeHtml(String(claimed.data.order_id)) : null;
+      const htmlContent = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#101F3D"><div style="max-width:600px;margin:auto;padding:24px"><h2>OfficialBamClothings</h2><h3>${escapeHtml(claimed.title)}</h3><p>Hello ${escapeHtml(claimed.name)},</p><p>${escapeHtml(claimed.message)}</p>${orderId ? `<p>Order reference: ${orderId}</p>` : ''}<p>Sign in to your account for more details.</p></div></body></html>`;
+      await sendTransactionalEmail({
+        to: claimed.email, toName: claimed.name, subject: claimed.title, htmlContent,
+        textContent: `OfficialBamClothings — ${claimed.title}. ${claimed.message}${orderId ? ` Order reference: ${orderId}.` : ''}`,
+        tags: ['customer-notification', claimed.type.toLowerCase().replace(/_/g, '-')]
+      });
+      await EmailNotificationOutbox.update({
+        status: 'DELIVERED', attempts: claimed.attempts + 1,
+        delivered_at: new Date(), last_error_code: null
+      }, { where: { id: claimed.id, status: 'PROCESSING' } });
+      results.push({ id: candidate.id, delivered: true });
     } catch (error) {
       try {
         await sequelize.transaction(async (transaction) => {
           const row = await EmailNotificationOutbox.findByPk(candidate.id, {
             transaction, lock: transaction.LOCK.UPDATE
           });
-          if (!row || row.status !== 'PENDING') return;
+          if (!row || row.status !== 'PROCESSING') return;
           const attempts = row.attempts + 1;
           const terminal = attempts >= 10;
           const delayMs = Math.min(60 * 60 * 1000, 1000 * (2 ** Math.min(attempts, 12)));
@@ -96,7 +113,7 @@ const getEmailNotificationOutboxHealth = async () => {
     attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
     group: ['status'], raw: true
   });
-  const counts = { PENDING: 0, DELIVERED: 0, FAILED: 0, SKIPPED: 0 };
+  const counts = { PENDING: 0, PROCESSING: 0, DELIVERED: 0, FAILED: 0, SKIPPED: 0 };
   for (const row of grouped) if (Object.prototype.hasOwnProperty.call(counts, row.status)) counts[row.status] = Number(row.count) || 0;
   const oldestPending = await EmailNotificationOutbox.findOne({
     where: { status: 'PENDING' }, attributes: ['id', 'created_at'], order: [['created_at', 'ASC']]
