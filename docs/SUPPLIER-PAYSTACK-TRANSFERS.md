@@ -22,6 +22,7 @@ All endpoints require ADMIN or SUPER_ADMIN authentication.
 
 - `APPROVED_AWAITING_TRANSFER` -> `TRANSFER_INITIATING`
 - `TRANSFER_INITIATING` -> `TRANSFER_PENDING`, `TRANSFER_OTP_REQUIRED`, `PAID`, or `TRANSFER_UNKNOWN`
+- `TRANSFER_OTP_REQUIRED` -> `TRANSFER_FINALIZING` -> `TRANSFER_PENDING`, `PAID`, or `TRANSFER_UNKNOWN`
 - `TRANSFER_PENDING` / `TRANSFER_OTP_REQUIRED` / `TRANSFER_UNKNOWN` -> terminal state after signed webhook or provider reconciliation
 - `PAID` -> `TRANSFER_REVERSED` only when Paystack confirms a reversal
 - `TRANSFER_FAILED` / `TRANSFER_REVERSED` release the internal payout reservation back to merchant payable
@@ -35,7 +36,7 @@ The signed Paystack webhook handles `transfer.success`, `transfer.failed`, and `
 
 ## Refund collision protection
 
-New customer refund requests are blocked while a supplier transfer is initiating, unknown, pending, OTP-required or paid. A payout that is still only `APPROVED_AWAITING_TRANSFER` can be cancelled and its internal reservation released as part of refund finalization.
+New customer refund requests are blocked while a supplier transfer is initiating, unknown, pending, OTP-required, OTP-finalizing or paid. A payout that is still only `APPROVED_AWAITING_TRANSFER` can be cancelled and its internal reservation released as part of refund finalization.
 
 If a provider refund and a supplier transfer race outside these controls, financial reconciliation is required; never manually mark the payout paid or refunded.
 
