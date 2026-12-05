@@ -82,6 +82,7 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
     return { order, payment, refund };
   });
 
+  let providerStatusFromPaystack = null;
   try {
     const providerRefund = await paystackRequest('/refund', {
       method: 'POST',
@@ -94,6 +95,7 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
         reference: setup.refund.provider_reference
       })
     });
+    providerStatusFromPaystack = providerRefund.status || null;
     const status = mapProviderStatus(providerRefund.status);
     // Keep a processed provider response in an active local state until its
     // escrow ledger reversal commits. This prevents the release worker from
@@ -115,8 +117,12 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
   } catch (error) {
     // A network timeout can occur after Paystack accepted the request. Keep the
     // amount reserved and require reconciliation; never blindly submit it again.
-    const status = error.providerStatus ? 'INITIATION_FAILED' : 'INITIATION_UNKNOWN';
-    await setup.refund.update({ status, provider_status: status });
+    const providerConfirmedProcessed = String(providerStatusFromPaystack || '').toLowerCase() === 'processed';
+    const status = providerConfirmedProcessed ? 'PROCESSING' : error.providerStatus ? 'INITIATION_FAILED' : 'INITIATION_UNKNOWN';
+    await setup.refund.update({
+      status,
+      provider_status: providerConfirmedProcessed ? providerStatusFromPaystack : status
+    });
     throw error;
   }
 };
