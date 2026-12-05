@@ -19,7 +19,7 @@ router.get('/products', controller.validateQuery(schemas.listQuerySchema), contr
 router.get('/products/:slug', controller.getProduct);
 
 router.post('/admin/categories', ...adminOnly, validate(schemas.categorySchema), controller.createCategory);
-router.patch('/admin/categories/:id', ...adminOnly, validateParams(schemas.idParams), validate(schemas.categorySchema.fork(['name', 'slug'], (field) => field.optional()).min(1)), controller.updateCategory);
+router.patch('/admin/categories/:id', ...adminOnly, validateParams(schemas.idParams), validate(schemas.categoryUpdateSchema), controller.updateCategory);
 router.delete('/admin/categories/:id', ...adminOnly, validateParams(schemas.idParams), controller.deactivateCategory);
 
 router.post('/admin/products', ...adminOnly, validate(schemas.productCreateSchema), controller.createProduct);
