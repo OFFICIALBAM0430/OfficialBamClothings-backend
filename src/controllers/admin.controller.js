@@ -38,17 +38,17 @@ const dashboard = async (req, res, next) => {
 
 const listUsers = async (req, res, next) => {
   try {
-    const page = Math.max(Number.parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 20, 1), 100);
+    const page = Math.max(Number.parseInt(req.adminQuery.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(Number.parseInt(req.adminQuery.limit, 10) || 20, 1), 100);
     const where = {};
-    if (req.query.status) where.status = req.query.status;
-    if (req.query.role) {
-      const role = await Role.findOne({ where: { name: req.query.role.toUpperCase() } });
+    if (req.adminQuery.status) where.status = req.adminQuery.status;
+    if (req.adminQuery.role) {
+      const role = await Role.findOne({ where: { name: req.adminQuery.role.toUpperCase() } });
       if (!role) return res.status(200).json({ success: true, data: [], pagination: { page, limit, total: 0, pages: 0 } });
       where.role_id = role.id;
     }
-    if (req.query.search) {
-      const search = req.query.search.trim();
+    if (req.adminQuery.search) {
+      const search = req.adminQuery.search.trim();
       where[Op.or] = [
         { first_name: { [Op.iLike]: `%${search}%` } },
         { last_name: { [Op.iLike]: `%${search}%` } },
