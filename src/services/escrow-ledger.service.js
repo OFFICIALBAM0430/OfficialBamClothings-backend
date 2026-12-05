@@ -1,0 +1,140 @@
+'use strict';
+
+const { sequelize } = require('../config/database');
+const { LedgerAccount, LedgerTransaction, LedgerEntry } = require('../models');
+const { Transaction } = require('sequelize');
+
+const fail = (statusCode, message) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
+const ensureSystemAccount = async ({ code, name, type, currency }, transaction) => {
+  const [account] = await LedgerAccount.findOrCreate({
+    where: { account_code: code },
+    defaults: {
+      account_code: code,
+      account_name: name,
+      account_type: type,
+      currency_code: currency,
+      is_system: true
+    },
+    transaction
+  });
+  if (account.currency_code !== currency || account.account_type !== type) {
+    throw fail(409, `Ledger account configuration mismatch for ${code}.`);
+  }
+  return account;
+};
+
+const postJournal = async ({ referenceType, referenceId, description, currencyCode, entries }, options = {}) => {
+  if (!referenceType || !referenceId || !currencyCode || !Array.isArray(entries) || entries.length < 2) {
+    throw fail(400, 'A journal reference, currency and at least two entries are required.');
+  }
+  const normalized = entries.map((entry) => ({
+    accountCode: String(entry.accountCode),
+    accountName: String(entry.accountName || entry.accountCode),
+    accountType: String(entry.accountType),
+    entryType: String(entry.entryType).toUpperCase(),
+    amountMinor: Number(entry.amountMinor)
+  }));
+  if (normalized.some((entry) =>
+    !entry.accountCode || !['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'].includes(entry.accountType) ||
+    !['DEBIT', 'CREDIT'].includes(entry.entryType) ||
+    !Number.isSafeInteger(entry.amountMinor) || entry.amountMinor <= 0
+  )) throw fail(400, 'Journal entries contain an invalid account, entry type or amount.');
+
+  const debit = normalized.filter((entry) => entry.entryType === 'DEBIT').reduce((sum, entry) => sum + entry.amountMinor, 0);
+  const credit = normalized.filter((entry) => entry.entryType === 'CREDIT').reduce((sum, entry) => sum + entry.amountMinor, 0);
+  if (!Number.isSafeInteger(debit) || !Number.isSafeInteger(credit) || debit !== credit) {
+    throw fail(400, 'Journal is not balanced. Total debits must equal total credits.');
+  }
+
+  return sequelize.transaction({
+    isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE,
+    ...(options.transaction ? { transaction: options.transaction } : {})
+  }, async (transaction) => {
+    const existing = await LedgerTransaction.findOne({
+      where: { reference_type: referenceType, reference_id: String(referenceId) },
+      include: [{ model: LedgerEntry, as: 'entries' }],
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (existing) return { transaction: existing, alreadyPosted: true };
+
+    const accounts = new Map();
+    for (const entry of normalized) {
+      if (!accounts.has(entry.accountCode)) {
+        accounts.set(entry.accountCode, await ensureSystemAccount({
+          code: entry.accountCode,
+          name: entry.accountName,
+          type: entry.accountType,
+          currency: currencyCode
+        }, transaction));
+      }
+    }
+
+    const journal = await LedgerTransaction.create({
+      reference_type: referenceType,
+      reference_id: String(referenceId),
+      description,
+      currency_code: currencyCode,
+      status: 'POSTED'
+    }, { transaction });
+
+    await LedgerEntry.bulkCreate(normalized.map((entry) => ({
+      transaction_id: journal.id,
+      account_id: accounts.get(entry.accountCode).id,
+      entry_type: entry.entryType,
+      amount_minor: entry.amountMinor
+    })), { transaction });
+
+    const saved = await LedgerTransaction.findByPk(journal.id, {
+      include: [{ model: LedgerEntry, as: 'entries' }],
+      transaction
+    });
+    return { transaction: saved, alreadyPosted: false };
+  });
+};
+
+const postPaymentToEscrow = ({ paymentId, amountMinor, currencyCode }) => {
+  return postJournal({
+    referenceType: 'PAYMENT_CAPTURE',
+    referenceId: paymentId,
+    description: `Verified payment ${paymentId} received into order escrow.`,
+    currencyCode,
+    entries: [
+      { accountCode: `PAYMENT_CLEARING_${currencyCode}`, accountName: 'Payment provider clearing', accountType: 'ASSET', entryType: 'DEBIT', amountMinor },
+      { accountCode: `ORDER_ESCROW_${currencyCode}`, accountName: 'Customer order escrow liability', accountType: 'LIABILITY', entryType: 'CREDIT', amountMinor }
+    ]
+  });
+};
+
+const refundFromEscrow = ({ refundId, amountMinor, currencyCode }) => {
+  return postJournal({
+    referenceType: 'ORDER_REFUND',
+    referenceId: refundId,
+    description: `Refund ${refundId} reversed from order escrow.`,
+    currencyCode,
+    entries: [
+      { accountCode: `ORDER_ESCROW_${currencyCode}`, accountName: 'Customer order escrow liability', accountType: 'LIABILITY', entryType: 'DEBIT', amountMinor },
+      { accountCode: `PAYMENT_CLEARING_${currencyCode}`, accountName: 'Payment provider clearing', accountType: 'ASSET', entryType: 'CREDIT', amountMinor }
+    ]
+  });
+};
+
+const releaseEscrowToMerchant = ({ releaseId, amountMinor, currencyCode }) => {
+  return postJournal({
+    referenceType: 'ESCROW_RELEASE',
+    referenceId: releaseId,
+    description: `Order escrow release ${releaseId} to merchant payable.`,
+    currencyCode,
+    entries: [
+      { accountCode: `ORDER_ESCROW_${currencyCode}`, accountName: 'Customer order escrow liability', accountType: 'LIABILITY', entryType: 'DEBIT', amountMinor },
+      { accountCode: `MERCHANT_PAYABLE_${currencyCode}`, accountName: 'Merchant payable', accountType: 'LIABILITY', entryType: 'CREDIT', amountMinor }
+    ]
+  });
+};
+
+module.exports = { postJournal, postPaymentToEscrow, refundFromEscrow, releaseEscrowToMerchant };
