@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { Order, Payment, Refund, MerchantRelease } = require('../models');
-const { refundFromEscrow } = require('./escrow-ledger.service');
+const { refundFromEscrow, refundFromMerchantPayable } = require('./escrow-ledger.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const activeStatuses = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
@@ -47,7 +47,6 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
     const order = await Order.findByPk(orderId, { transaction, lock: transaction.LOCK.UPDATE });
     if (!order) throw fail(404, 'Order not found.');
     const releasedFunds = await MerchantRelease.findOne({ where: { order_id: order.id }, transaction, lock: transaction.LOCK.UPDATE });
-    if (releasedFunds) throw fail(409, 'This order has already moved to merchant payable. A post-release recovery workflow is required; do not issue an automatic refund.');
     const payment = await Payment.findOne({
       where: { order_id: order.id, provider: 'PAYSTACK', status: 'SUCCESS' },
       order: [['verified_at', 'DESC']],
@@ -130,7 +129,9 @@ const finalizeProcessedRefund = async (refundId) => {
   if (refund.status === 'PROCESSED' && refund.completed_at) return refund;
 
   // The unique journal reference makes webhook retries safe.
-  await refundFromEscrow({
+  const releasedFunds = await MerchantRelease.findOne({ where: { order_id: refund.order_id } });
+  const reverseLedger = releasedFunds ? refundFromMerchantPayable : refundFromEscrow;
+  await reverseLedger({
     refundId: refund.id,
     amountMinor: Number(refund.amount_minor),
     currencyCode: refund.currency_code
