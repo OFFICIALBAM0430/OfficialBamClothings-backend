@@ -1,6 +1,6 @@
 # Outbox deployment checklist
 
-This checklist is for the transactional financial audit and in-app notification outboxes. The migrations have been committed but must be applied to the target PostgreSQL database before any outbox worker is enabled.
+This checklist covers the financial audit, in-app notification, and Brevo email notification outboxes. The migrations have been committed but must be applied to the target PostgreSQL database before any outbox worker is enabled.
 
 ## Before migration
 
