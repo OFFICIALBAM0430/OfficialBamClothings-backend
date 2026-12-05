@@ -11,7 +11,11 @@ const activeStatuses = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSI
 const terminalStatuses = ['PROCESSED', 'FAILED', 'INITIATION_FAILED'];
 
 const paystackRequest = async (path, options = {}) => {
-  if (!process.env.PAYSTACK_SECRET_KEY) throw fail(503, 'Paystack is not configured on the server.');
+  if (!process.env.PAYSTACK_SECRET_KEY) {
+    const error = fail(503, 'Paystack is not configured on the server.');
+    error.providerNotCalled = true;
+    throw error;
+  }
   const response = await fetch(`https://api.paystack.co${path}`, {
     ...options,
     headers: {
@@ -25,6 +29,7 @@ const paystackRequest = async (path, options = {}) => {
   if (!response.ok || payload.status !== true) {
     const error = fail(502, 'Paystack could not process the refund request. Check the refund status before retrying.');
     error.providerStatus = response.status;
+    error.providerMessage = payload.message || null;
     throw error;
   }
   return payload.data;
@@ -118,10 +123,26 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
     // A network timeout can occur after Paystack accepted the request. Keep the
     // amount reserved and require reconciliation; never blindly submit it again.
     const providerConfirmedProcessed = String(providerStatusFromPaystack || '').toLowerCase() === 'processed';
-    const status = providerConfirmedProcessed ? 'PROCESSING' : error.providerStatus ? 'INITIATION_FAILED' : 'INITIATION_UNKNOWN';
+    const providerResponseIsAmbiguous = !error.providerNotCalled && (
+      !Number.isInteger(error.providerStatus) ||
+      error.providerStatus === 408 ||
+      error.providerStatus === 409 ||
+      error.providerStatus >= 500
+    );
+    const status = providerConfirmedProcessed
+      ? 'PROCESSING'
+      : error.providerNotCalled
+        ? 'INITIATION_FAILED'
+        : providerResponseIsAmbiguous
+          ? 'INITIATION_UNKNOWN'
+          : 'INITIATION_FAILED';
     await setup.refund.update({
       status,
-      provider_status: providerConfirmedProcessed ? providerStatusFromPaystack : status
+      provider_status: providerConfirmedProcessed
+        ? providerStatusFromPaystack
+        : providerResponseIsAmbiguous
+          ? `UNKNOWN_${error.providerStatus || 'NETWORK'}`
+          : status
     });
     throw error;
   }
