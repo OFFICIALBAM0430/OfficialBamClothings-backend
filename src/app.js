@@ -20,7 +20,9 @@ app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:3000',
   credentials: true
 }));
-// Paystack signature validation requires the exact raw request bytes. This must run before JSON parsing.\napp.post('/api/v1/webhooks/paystack', express.raw({ type: 'application/json', limit: '1mb' }), paymentController.webhook);\napp.use(express.json({ limit: '1mb' }));
+// Paystack signature validation requires the exact raw request bytes. This must run before JSON parsing.
+app.post('/api/v1/webhooks/paystack', express.raw({ type: 'application/json', limit: '1mb' }), paymentController.webhook);
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
