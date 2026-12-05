@@ -5,6 +5,7 @@ const { startOrderExpiryJob } = require('./jobs/expire-orders.job');
 const { startMerchantReleaseJob } = require('./jobs/merchant-release.job');
 const { startRefundFinalizationRecoveryJob } = require('./jobs/refund-finalization-recovery.job');
 const { startFinancialAuditOutboxJob } = require('./jobs/financial-audit-outbox.job');
+const { startNotificationOutboxJob } = require('./jobs/notification-outbox.job');
 const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
@@ -18,6 +19,7 @@ const startServer = async () => {
     startMerchantReleaseJob();
     startRefundFinalizationRecoveryJob();
     startFinancialAuditOutboxJob();
+    startNotificationOutboxJob();
     process.on('unhandledRejection', (error) => {
       console.error('Unhandled Rejection:', error);
       server.close(() => {
