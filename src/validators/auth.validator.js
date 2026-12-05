@@ -13,6 +13,10 @@ const loginSchema = Joi.object({
   password: Joi.string().min(1).max(128).required()
 });
 
+const googleSignInSchema = Joi.object({
+  id_token: Joi.string().min(100).max(5000).required()
+});
+
 const verifyEmailSchema = Joi.object({
   token: Joi.string().length(64).hex().required()
 });
@@ -25,4 +29,4 @@ const refreshTokenSchema = Joi.object({
   refresh_token: Joi.string().min(20).required()
 });
 
-module.exports = { registerSchema, loginSchema, verifyEmailSchema, resendVerificationSchema, refreshTokenSchema };
+module.exports = { registerSchema, loginSchema, googleSignInSchema, verifyEmailSchema, resendVerificationSchema, refreshTokenSchema };
