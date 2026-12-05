@@ -10,6 +10,7 @@ const inventoryRoutes = require('./routes/inventory.routes');
 const adminRoutes = require('./routes/admin.routes');
 const catalogueRoutes = require('./routes/catalogue.routes');
 const cartRoutes = require('./routes/cart.routes');
+const shippingRoutes = require('./routes/shipping.routes');
 const app = express();
 app.use(helmet());
 app.use(cors({
@@ -45,6 +46,7 @@ app.use('/api/v1/inventory', inventoryRoutes);
 app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/catalogue', catalogueRoutes);
 app.use('/api/v1/cart', cartRoutes);
+app.use('/api/v1/shipping', shippingRoutes);
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 500;
