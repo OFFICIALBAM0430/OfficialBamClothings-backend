@@ -232,12 +232,30 @@ const handleProviderTransferEvent = async (eventData) => {
   return sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
   }, async (transaction) => {
-    const payout = await SupplierPayout.findOne({
+    // Read the payout's order reference without a row lock, then lock the order
+    // before locking the payout. Refund requests/finalization and payout
+    // initiation use this same order-first sequence, preventing lock inversion
+    // when a Paystack webhook arrives during a refund or release operation.
+    const payoutSnapshot = await SupplierPayout.findOne({
       where: { transfer_reference: reference },
+      transaction
+    });
+    if (!payoutSnapshot) return { ignored: true };
+
+    const order = await Order.findByPk(payoutSnapshot.order_id, {
       transaction,
       lock: transaction.LOCK.UPDATE
     });
-    if (!payout) return { ignored: true };
+    if (!order) throw fail(404, 'Supplier payout order not found.');
+
+    const payout = await SupplierPayout.findByPk(payoutSnapshot.id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!payout || payout.transfer_reference !== reference ||
+        String(payout.order_id) !== String(order.id)) {
+      return { ignored: true, stale: true };
+    }
     if (Number(eventData.amount) !== Number(payout.amount_minor) ||
         String(eventData.currency || '').toUpperCase() !== payout.currency_code) {
       throw fail(409, 'Paystack transfer amount or currency does not match the supplier payout.');
