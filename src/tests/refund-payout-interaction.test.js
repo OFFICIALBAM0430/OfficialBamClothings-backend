@@ -1,0 +1,115 @@
+'use strict';
+
+jest.mock('../config/database', () => ({
+  sequelize: { transaction: jest.fn() }
+}));
+
+jest.mock('../models', () => ({
+  Refund: { findOne: jest.fn(), findByPk: jest.fn(), findAll: jest.fn() },
+  Order: { findByPk: jest.fn() },
+  Payment: { findByPk: jest.fn() },
+  MerchantRelease: { findOne: jest.fn() },
+  User: {},
+  LedgerTransaction: {},
+  RefundReconciliationEvent: {}
+}));
+
+jest.mock('../services/escrow-ledger.service', () => ({
+  refundFromEscrow: jest.fn(),
+  refundFromMerchantPayable: jest.fn()
+}));
+
+jest.mock('../services/supplier-payout.service', () => ({
+  cancelUnsentSupplierPayoutsForRefund: jest.fn()
+}));
+
+const { sequelize } = require('../config/database');
+const { Refund, Order, Payment, MerchantRelease } = require('../models');
+const { refundFromEscrow, refundFromMerchantPayable } = require('../services/escrow-ledger.service');
+const { cancelUnsentSupplierPayoutsForRefund } = require('../services/supplier-payout.service');
+const { handleProviderRefundEvent } = require('../services/refund.service');
+
+const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+
+const setupTransaction = () => {
+  sequelize.transaction.mockImplementation(async (...args) => {
+    const callback = typeof args[0] === 'function' ? args[0] : args[1];
+    return callback(transaction);
+  });
+};
+
+const makeRefund = () => ({
+  id: 51,
+  order_id: 41,
+  payment_id: 31,
+  amount_minor: '25000',
+  currency_code: 'NGN',
+  status: 'PROCESSING',
+  completed_at: null,
+  update: jest.fn(async (values) => Object.assign(refund, values))
+});
+
+let refund;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  setupTransaction();
+  refund = makeRefund();
+  Refund.findOne.mockResolvedValue(refund);
+  Refund.findByPk.mockResolvedValue(refund);
+  Refund.findAll.mockResolvedValue([]);
+  MerchantRelease.findOne.mockResolvedValue({
+    order_id: 41,
+    status: 'RELEASED_TO_PAYABLE'
+  });
+  Order.findByPk.mockResolvedValue({
+    id: 41,
+    update: jest.fn(async (values) => values)
+  });
+  Payment.findByPk.mockResolvedValue({ amount_minor: '100000' });
+});
+
+describe('refund and supplier payout interaction', () => {
+  test('cancels unsent approved supplier payout reservations before refund ledger debit', async () => {
+    await handleProviderRefundEvent({
+      refund_reference: 'OBC-RF-41-TEST',
+      amount: 25000,
+      currency: 'NGN',
+      status: 'processed',
+      id: 9001
+    });
+
+    expect(cancelUnsentSupplierPayoutsForRefund).toHaveBeenCalledWith(
+      { orderId: 41 },
+      { transaction }
+    );
+    expect(refundFromMerchantPayable).toHaveBeenCalledWith({
+      refundId: 51,
+      amountMinor: 25000,
+      currencyCode: 'NGN'
+    }, { transaction });
+    expect(refundFromEscrow).not.toHaveBeenCalled();
+    expect(refund.status).toBe('PROCESSED');
+    expect(refund.completed_at).toBeTruthy();
+  });
+
+  test('uses order escrow for a refund before merchant release', async () => {
+    MerchantRelease.findOne.mockResolvedValue(null);
+
+    await handleProviderRefundEvent({
+      refund_reference: 'OBC-RF-41-TEST',
+      amount: 25000,
+      currency: 'NGN',
+      status: 'processed',
+      id: 9002
+    });
+
+    expect(refundFromEscrow).toHaveBeenCalledWith({
+      refundId: 51,
+      amountMinor: 25000,
+      currencyCode: 'NGN'
+    }, { transaction });
+    expect(cancelUnsentSupplierPayoutsForRefund).not.toHaveBeenCalled();
+    expect(refundFromMerchantPayable).not.toHaveBeenCalled();
+  });
+});
