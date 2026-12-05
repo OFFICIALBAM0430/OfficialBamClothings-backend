@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { Order, OrderItem, Payment, Refund, MerchantRelease, Supplier, SupplierPayout, User } = require('../models');
+const { Order, OrderItem, Payment, Refund, MerchantRelease, Supplier, SupplierPayout, SupplierPayoutDestination, User } = require('../models');
 const { reserveSupplierPayout, releaseSupplierPayoutReservation } = require('./escrow-ledger.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -139,6 +139,16 @@ const approveSupplierPayout = async ({ payoutId, adminUserId, approvalNote = nul
     await assertOrderPayoutEligibility(order, transaction);
     const supplier = await Supplier.findByPk(payout.supplier_id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!supplier || supplier.status !== 'ACTIVE') throw fail(409, 'Supplier is no longer active; payout approval is blocked.');
+    const destination = await SupplierPayoutDestination.findOne({
+      where: {
+        supplier_id: supplier.id,
+        currency_code: payout.currency_code,
+        status: 'ACTIVE'
+      },
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!destination) throw fail(409, 'Supplier must have an independently verified active bank destination in the payout currency before approval.');
 
     await reserveSupplierPayout({
       payoutId: String(payout.id),
