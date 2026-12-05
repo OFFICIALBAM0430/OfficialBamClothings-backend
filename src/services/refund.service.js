@@ -310,6 +310,8 @@ const listAdminRefundExceptions = async ({ limit = 25, offset = 0 } = {}) => {
 };
 
 const reconcileRefundAsAdmin = async ({ refundId, adminUserId }) => {
+  const existingRefund = await Refund.findByPk(refundId);
+  if (!existingRefund) throw fail(404, 'Refund not found.');
   try {
     const result = await reconcileRefund({ refundId });
     const latestRefund = await Refund.findByPk(refundId);
@@ -327,13 +329,12 @@ const reconcileRefundAsAdmin = async ({ refundId, adminUserId }) => {
     });
     return { ...result, refund: latestRefund || (result && result.refund) };
   } catch (error) {
-    const refund = await Refund.findByPk(refundId);
     await RefundReconciliationEvent.create({
       refund_id: refundId,
       admin_user_id: adminUserId,
       action: 'RECONCILE',
       outcome: 'FAILED',
-      provider_status: refund ? refund.provider_status : null,
+      provider_status: existingRefund.provider_status,
       details: String(error.message || 'Reconciliation failed').slice(0, 2000)
     });
     throw error;
