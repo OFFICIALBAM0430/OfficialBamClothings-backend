@@ -180,7 +180,7 @@ const rejectSupplierPayout = async ({ payoutId, adminUserId, rejectionReason }) 
     await payout.update({
       status: 'REJECTED',
       rejected_by: adminUserId,
-      rejection_reason,
+      rejection_reason: rejectionReason,
       rejected_at: new Date()
     }, { transaction });
     return payout;
