@@ -31,6 +31,7 @@ router.get('/orders/:orderId', authenticate, validateParams(schemas.orderParams)
 router.post('/admin/orders/:orderId/refunds', ...adminOnly, validateParams(schemas.orderParams), validate(schemas.requestSchema), controller.requestRefund);
 router.get('/admin/refunds/exceptions', ...adminOnly, validateAdminQuery, controller.listAdminExceptions);
 router.get('/admin/refunds/:refundId/reconciliation-events', ...adminOnly, validateParams(schemas.refundParams), validateAdminQuery, controller.listReconciliationEvents);
+router.post('/admin/refunds/:refundId/retry-with-customer-details', ...adminOnly, validateParams(schemas.refundParams), validate(schemas.retryCustomerDetailsSchema), controller.retryWithCustomerDetails);
 router.post('/admin/refunds/:refundId/reconcile', ...adminOnly, validateParams(schemas.refundParams), controller.reconcile);
 
 module.exports = router;
