@@ -45,6 +45,7 @@ const payout = {
 };
 
 beforeEach(() => {
+  process.env.PAYSTACK_SUPPLIER_TRANSFERS_ENABLED = 'true';
   jest.clearAllMocks();
   Object.assign(payout, {
     id: 71,
@@ -92,6 +93,17 @@ beforeEach(() => {
 });
 
 describe('supplier Paystack transfer workflow', () => {
+  test('keeps supplier transfers disabled unless the feature flag is explicitly enabled', async () => {
+    delete process.env.PAYSTACK_SUPPLIER_TRANSFERS_ENABLED;
+
+    await expect(service.initiateSupplierPayoutTransfer({
+      payoutId: 71,
+      adminUserId: 4
+    })).rejects.toMatchObject({ statusCode: 503 });
+
+    expect(paystack.initiateTransfer).not.toHaveBeenCalled();
+  });
+
   test('requires a different administrator from the payout approver to initiate transfer', async () => {
     await expect(service.initiateSupplierPayoutTransfer({
       payoutId: 71,
