@@ -2,6 +2,8 @@
 
 ## Transfer safety model
 
+Supplier transfers are disabled by default. Set `PAYSTACK_SUPPLIER_TRANSFERS_ENABLED=true` in the server environment only after the Paystack business account, transfer balance, OTP settings, webhook delivery and test-mode reconciliation have been verified. The committed `.env.example` keeps this flag false.
+
 Supplier payout approval is a separate step from bank transfer initiation. A payout must first be eligible, approved by an administrator who did not request it, and reserved in the internal ledger. The supplier must also have an active Paystack recipient independently verified by another administrator.
 
 The administrator who approved the payout cannot initiate the transfer. If Paystack requests OTP, a different administrator from the transfer initiator must submit it.
