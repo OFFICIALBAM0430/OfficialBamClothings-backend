@@ -181,4 +181,21 @@ const refundFromMerchantPayable = ({ refundId, amountMinor, currencyCode }) => {
     ]
   }, { requiredBalances: [{ accountCode: `MERCHANT_PAYABLE_${currencyCode}`, minimumMinor: Number(amountMinor) }] });
 };
-module.exports = { postJournal, postPaymentToEscrow, refundFromEscrow, refundFromMerchantPayable, releaseEscrowToMerchant };
+
+const reserveSupplierPayout = ({ payoutId, amountMinor, currencyCode }, options = {}) => {
+  return postJournal({
+    referenceType: 'SUPPLIER_PAYOUT_RESERVATION',
+    referenceId: payoutId,
+    description: `Approved supplier payout reservation ${payoutId}.`,
+    currencyCode,
+    entries: [
+      { accountCode: `MERCHANT_PAYABLE_${currencyCode}`, accountName: 'Merchant payable', accountType: 'LIABILITY', entryType: 'DEBIT', amountMinor },
+      { accountCode: `SUPPLIER_PAYOUT_PENDING_${currencyCode}`, accountName: 'Approved supplier payouts pending transfer', accountType: 'LIABILITY', entryType: 'CREDIT', amountMinor }
+    ]
+  }, {
+    requiredBalances: [{ accountCode: `MERCHANT_PAYABLE_${currencyCode}`, minimumMinor: Number(amountMinor) }],
+    ...options
+  });
+};
+
+module.exports = { reserveSupplierPayout, postJournal, postPaymentToEscrow, refundFromEscrow, refundFromMerchantPayable, releaseEscrowToMerchant };
