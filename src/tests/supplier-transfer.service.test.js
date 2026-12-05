@@ -187,7 +187,10 @@ describe('supplier Paystack transfer workflow', () => {
     await firstAttempt;
 
     expect(paystack.finalizeTransfer).toHaveBeenCalledTimes(1);
-    expect(payout.status).toBe('TRANSFER_PENDING');
+    expect(models.SupplierPayout.update).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'TRANSFER_PENDING',
+      transfer_status: 'pending'
+    }), { where: { id: 71, status: 'TRANSFER_FINALIZING' } });
   });
 
   test('posts the settlement journal only after a matching success event', async () => {
