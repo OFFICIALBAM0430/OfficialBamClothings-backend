@@ -8,7 +8,7 @@ const { releaseEscrowToMerchant } = require('./escrow-ledger.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ACTIVE_REFUND_STATUSES = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
-const RETURN_WINDOW_DAYS = 7;
+const RETURN_WINDOW_DAYS = 2;
 
 const markOrderDelivered = async ({ orderId, adminUserId }) => {
   return sequelize.transaction(async (transaction) => {
