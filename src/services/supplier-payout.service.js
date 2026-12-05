@@ -125,6 +125,10 @@ const approveSupplierPayout = async ({ payoutId, adminUserId, approvalNote = nul
   return sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
   }, async (transaction) => {
+    const payoutSnapshot = await SupplierPayout.findByPk(payoutId, { transaction });
+    if (!payoutSnapshot) throw fail(404, 'Supplier payout request not found.');
+    // Keep the same order-first lock order used by refunds and transfer initiation.
+    const order = await Order.findByPk(payoutSnapshot.order_id, { transaction, lock: transaction.LOCK.UPDATE });
     const payout = await SupplierPayout.findByPk(payoutId, {
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -134,8 +138,6 @@ const approveSupplierPayout = async ({ payoutId, adminUserId, approvalNote = nul
     if (String(payout.requested_by) === String(adminUserId)) {
       throw fail(403, 'The administrator who requested a payout cannot approve the same payout.');
     }
-
-    const order = await Order.findByPk(payout.order_id, { transaction, lock: transaction.LOCK.UPDATE });
     await assertOrderPayoutEligibility(order, transaction);
     const supplier = await Supplier.findByPk(payout.supplier_id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!supplier || supplier.status !== 'ACTIVE') throw fail(409, 'Supplier is no longer active; payout approval is blocked.');
