@@ -119,7 +119,7 @@ const createProduct = async (req, res, next) => {
   try {
     const category = await Category.findByPk(req.body.category_id);
     if (!category || !category.is_active) return res.status(400).json({ success: false, message: 'Select an active category.' });
-    const product = await Product.create(req.body);
+    const product = await Product.create({\n      ...req.body,\n      published_at: req.body.status === 'ACTIVE' ? new Date() : null\n    });
     return res.status(201).json({ success: true, data: product });
   } catch (error) { return next(error); }
 };
