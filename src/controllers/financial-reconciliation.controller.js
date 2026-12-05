@@ -2,6 +2,7 @@
 
 const service = require('../services/financial-reconciliation.service');
 const auditService = require('../services/financial-audit.service');
+const auditOutboxService = require('../services/financial-audit-outbox.service');
 
 const summary = async (req, res, next) => {
   try {
@@ -43,6 +44,13 @@ const dashboard = async (req, res, next) => {
 };
 
 
+const auditOutbox = async (req, res, next) => {
+  try {
+    const data = await auditOutboxService.getFinancialAuditOutboxHealth({ failedLimit: req.query.limit });
+    return res.status(200).json({ success: true, data });
+  } catch (error) { return next(error); }
+};
+
 const auditLogs = async (req, res, next) => {
   try {
     const { page, limit, action, entity_type: entityType, entity_id: entityId, admin_user_id: adminUserId, from, to } = req.query;
@@ -56,5 +64,5 @@ const auditLogs = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { summary, transactions, exceptions, dashboard, auditLogs };
+module.exports = { summary, transactions, exceptions, dashboard, auditLogs, auditOutbox };
 
