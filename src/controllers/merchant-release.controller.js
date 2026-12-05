@@ -8,7 +8,7 @@ const markDelivered = async (req, res, next) => {
     });
     return res.status(200).json({
       success: true,
-      message: 'Order marked as delivered. Its 7-day return window has started.',
+      message: 'Order marked as delivered. Its 2-day (48-hour) return window has started.',
       data: {
         order_id: order.id,
         order_status: order.order_status,
