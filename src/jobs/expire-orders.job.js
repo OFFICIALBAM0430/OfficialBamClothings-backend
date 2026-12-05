@@ -3,6 +3,7 @@
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { Order, Payment, StockReservation, Inventory } = require('../models');
+const { enqueueNotification } = require('../services/notification-outbox.service');
 
 const expirePendingOrders = async () => {
   const dueOrders = await Order.findAll({
@@ -58,6 +59,15 @@ const expirePendingOrders = async () => {
           order_status: 'CANCELLED',
           payment_status: 'EXPIRED'
         }, { transaction });
+        await enqueueNotification({
+          transaction,
+          userId: order.user_id,
+          type: 'ORDER_EXPIRED',
+          title: 'Your order expired',
+          message: `Order ${order.order_number} expired because payment was not completed in time. Reserved stock has been released.`,
+          data: { order_id: String(order.id), order_number: order.order_number },
+          dedupeKey: `order-expired:${order.id}`
+        });
         return true;
       });
       if (expired) expiredCount += 1;
