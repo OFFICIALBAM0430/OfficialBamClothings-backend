@@ -27,7 +27,8 @@ const expectedModels = [
   'FinancialAuditOutbox',
   'Notification',
   'NotificationOutbox',
-  'EmailNotificationOutbox'
+  'EmailNotificationOutbox',
+  'NotificationPreference'
 ];
 
 const checkModels = async () => {
@@ -63,7 +64,9 @@ const checkModels = async () => {
       [models.User, 'notificationOutboxEvents'],
       [models.NotificationOutbox, 'user'],
       [models.User, 'emailNotificationOutboxEvents'],
-      [models.EmailNotificationOutbox, 'user']
+      [models.EmailNotificationOutbox, 'user'],
+      [models.User, 'notificationPreferences'],
+      [models.NotificationPreference, 'user']
     ];
 
     const missingAssociations = associationChecks
