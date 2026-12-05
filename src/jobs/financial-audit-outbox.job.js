@@ -18,6 +18,10 @@ const runFinancialAuditOutbox = async () => {
 };
 
 const startFinancialAuditOutboxJob = () => {
+  if (process.env.FINANCIAL_AUDIT_OUTBOX_ENABLED !== 'true') {
+    console.log('Financial audit outbox worker is disabled. Enable it after applying the outbox migration.');
+    return null;
+  }
   if (interval) return interval;
   void runFinancialAuditOutbox();
   interval = setInterval(runFinancialAuditOutbox, 15000);
