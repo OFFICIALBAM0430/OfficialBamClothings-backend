@@ -35,10 +35,11 @@ const webhook = async (req, res) => {
   }
   if (event.event && event.event.startsWith('refund.') && event.data) {
     try {
-      const eventStatus = event.event.slice('refund.'.length).replace(/-/g, '_').toUpperCase();
+      // The signed event name is authoritative; data.status can be stale.
+      const eventStatus = event.event.slice('refund.'.length).replace(/-/g, '_').toLowerCase();
       await refundService.handleProviderRefundEvent({
         ...event.data,
-        status: event.data.status || eventStatus
+        status: eventStatus
       });
     } catch (error) {
       console.error('Paystack refund webhook processing failed:', error.message);
