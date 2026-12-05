@@ -273,4 +273,24 @@ describe('supplier payout approval workflow', () => {
     expect(payout.update).not.toHaveBeenCalled();
   });
 
+
+  test('cancels pending approval requests on refund without releasing a ledger reservation', async () => {
+    const payout = {
+      id: 82,
+      status: 'PENDING_APPROVAL',
+      amount_minor: '18000',
+      currency_code: 'NGN',
+      update: jest.fn(async (values) => Object.assign(payout, values))
+    };
+    models.SupplierPayout.findAll.mockResolvedValue([payout]);
+
+    await service.cancelUnsentSupplierPayoutsForRefund(
+      { orderId: 41 },
+      { transaction: tx }
+    );
+
+    expect(releaseSupplierPayoutReservation).not.toHaveBeenCalled();
+    expect(payout.status).toBe('CANCELLED_REFUND');
+  });
+
 });
