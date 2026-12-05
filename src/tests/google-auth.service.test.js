@@ -163,6 +163,8 @@ describe('Google ID token verification', () => {
 
     await expect(signInWithGoogle(makeToken())).rejects.toMatchObject({ statusCode: 403 });
     expect(createSession).not.toHaveBeenCalled();
+    expect(adminUser.save).not.toHaveBeenCalled();
+    expect(adminUser.google_id).toBeNull();
   });
 
   test('rejects an expired token', async () => {
