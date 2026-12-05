@@ -8,7 +8,8 @@ const {
   loginSchema,
   verifyEmailSchema,
   resendVerificationSchema,
-  refreshTokenSchema
+  refreshTokenSchema,
+  googleSignInSchema
 } = require('../validators/auth.validator');
 
 const router = express.Router();
@@ -22,11 +23,13 @@ const createLimiter = (limit) => rateLimit({
 const loginLimiter = createLimiter(10);
 const verificationLimiter = createLimiter(5);
 const refreshLimiter = createLimiter(30);
+const googleLimiter = createLimiter(10);
 
 router.post('/register', loginLimiter, validate(registerSchema), controller.register);
 router.post('/verify-email', verificationLimiter, validate(verifyEmailSchema), controller.verifyEmail);
 router.post('/resend-verification', verificationLimiter, validate(resendVerificationSchema), controller.resendVerification);
 router.post('/login', loginLimiter, validate(loginSchema), controller.login);
+router.post('/google', googleLimiter, validate(googleSignInSchema), controller.googleSignIn);
 router.post('/refresh', refreshLimiter, validate(refreshTokenSchema), controller.refresh);
 router.post('/logout', authenticate, controller.logout);
 router.post('/logout-all', authenticate, controller.logoutAll);
