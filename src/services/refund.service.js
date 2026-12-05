@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { Order, Payment, Refund, MerchantRelease, LedgerTransaction, RefundReconciliationEvent } = require('../models');
+const { User, Order, Payment, Refund, MerchantRelease, LedgerTransaction, RefundReconciliationEvent } = require('../models');
 const { refundFromEscrow, refundFromMerchantPayable } = require('./escrow-ledger.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -345,6 +345,7 @@ const listRefundReconciliationEvents = async ({ refundId, limit = 20 }) => {
   return RefundReconciliationEvent.findAll({
     where: { refund_id: refundId },
     attributes: ['id', 'refund_id', 'admin_user_id', 'action', 'outcome', 'provider_status', 'details', 'created_at'],
+    include: [{ model: User, as: 'admin', attributes: ['id', 'first_name', 'last_name', 'email'] }],
     order: [['created_at', 'DESC']],
     limit
   });
