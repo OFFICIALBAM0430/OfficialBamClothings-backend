@@ -66,12 +66,14 @@ const verifyGoogleIdToken = async (idToken) => {
 
   if (header.alg !== 'RS256' || !header.kid) throw authenticationError();
   const keys = await getGoogleSigningKeys();
-  const jwk = keys.find((key) => key.kid === header.kid && key.alg === 'RS256' && key.use === 'sig');
+  let jwk = keys.find((key) => key.kid === header.kid && key.alg === 'RS256' && key.use === 'sig');
   if (!jwk) {
     cachedGoogleKeys = null;
     googleKeysExpireAt = 0;
-    throw authenticationError();
+    const refreshedKeys = await getGoogleSigningKeys();
+    jwk = refreshedKeys.find((key) => key.kid === header.kid && key.alg === 'RS256' && key.use === 'sig');
   }
+  if (!jwk) throw authenticationError();
 
   let signatureValid = false;
   try {
