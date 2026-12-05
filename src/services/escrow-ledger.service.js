@@ -85,15 +85,17 @@ const postJournal = async ({ referenceType, referenceId, description, currencyCo
     }
 
     const accounts = new Map();
-    for (const entry of normalized) {
-      if (!accounts.has(entry.accountCode)) {
-        accounts.set(entry.accountCode, await ensureSystemAccount({
-          code: entry.accountCode,
-          name: entry.accountName,
-          type: entry.accountType,
-          currency: currencyCode
-        }, transaction));
-      }
+    // Lock ledger accounts in a stable order across every journal type.
+    // This reduces deadlock risk when reservations and reversals overlap.
+    const accountCodes = [...new Set(normalized.map((entry) => entry.accountCode))].sort();
+    for (const accountCode of accountCodes) {
+      const entry = normalized.find((item) => item.accountCode === accountCode);
+      accounts.set(accountCode, await ensureSystemAccount({
+        code: entry.accountCode,
+        name: entry.accountName,
+        type: entry.accountType,
+        currency: currencyCode
+      }, transaction));
     }
 
     if (Array.isArray(options.requiredBalances)) {
