@@ -4,6 +4,7 @@ const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { Supplier, SupplierPayoutDestination } = require('../models');
 const paystack = require('./paystack-transfer.service');
+const { enqueueFinancialAudit } = require('./financial-audit-outbox.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const normalizeName = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLocaleUpperCase();
@@ -68,7 +69,7 @@ const registerSupplierBankDestination = async ({
       lock: transaction.LOCK.UPDATE
     });
     if (activeOrPending) throw fail(409, 'A payout destination was registered concurrently. Review it before trying again.');
-    return SupplierPayoutDestination.create({
+    const destination = await SupplierPayoutDestination.create({
       supplier_id: supplierId,
       provider: 'PAYSTACK',
       recipient_code: recipient.recipient_code,
@@ -81,6 +82,12 @@ const registerSupplierBankDestination = async ({
       status: 'PENDING_VERIFICATION',
       created_by: adminUserId
     }, { transaction });
+    await enqueueFinancialAudit({
+      transaction, adminUserId, action: 'SUPPLIER_BANK_DESTINATION_REGISTERED',
+      entityType: 'SUPPLIER_PAYOUT_DESTINATION', entityId: destination.id,
+      metadata: { status: destination.status, currency_code: destination.currency_code }
+    });
+    return destination;
   });
 };
 
@@ -110,11 +117,17 @@ const verifySupplierBankDestination = async ({ destinationId, adminUserId }) => 
     if (String(destination.created_by) === String(adminUserId)) {
       throw fail(403, 'The administrator who registered this bank destination cannot verify it.');
     }
+    const previousStatus = destination.status;
     await destination.update({
       status: 'ACTIVE',
       verified_by: adminUserId,
       verified_at: new Date()
     }, { transaction });
+    await enqueueFinancialAudit({
+      transaction, adminUserId, action: 'SUPPLIER_BANK_DESTINATION_VERIFIED',
+      entityType: 'SUPPLIER_PAYOUT_DESTINATION', entityId: destination.id,
+      metadata: { previous_status: previousStatus, status: destination.status, currency_code: destination.currency_code }
+    });
     return destination;
   });
 };
@@ -129,12 +142,18 @@ const revokeSupplierBankDestination = async ({ destinationId, adminUserId, reaso
     if (!['PENDING_VERIFICATION', 'ACTIVE'].includes(destination.status)) {
       throw fail(409, 'This supplier bank destination is already revoked.');
     }
+    const previousStatus = destination.status;
     await destination.update({
       status: 'REVOKED',
       revoked_by: adminUserId,
       revoked_at: new Date(),
       revocation_reason: reason
     }, { transaction });
+    await enqueueFinancialAudit({
+      transaction, adminUserId, action: 'SUPPLIER_BANK_DESTINATION_REVOKED',
+      entityType: 'SUPPLIER_PAYOUT_DESTINATION', entityId: destination.id,
+      metadata: { previous_status: previousStatus, status: destination.status, reason_code: reason }
+    });
     return destination;
   });
 };
