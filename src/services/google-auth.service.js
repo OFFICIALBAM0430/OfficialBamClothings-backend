@@ -1,7 +1,11 @@
 'use strict';
 
+const crypto = require('crypto');
 const { User, Role } = require('../models');
 const { createSession } = require('./auth.service');
+
+let cachedGoogleKeys = null;
+let googleKeysExpireAt = 0;
 
 const authenticationError = () => {
   const error = new Error('Google sign-in could not be verified. Please try again.');
@@ -9,16 +13,12 @@ const authenticationError = () => {
   return error;
 };
 
-const verifyGoogleIdToken = async (idToken) => {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  if (!clientId) throw new Error('GOOGLE_CLIENT_ID is not configured');
+const getGoogleSigningKeys = async () => {
+  if (cachedGoogleKeys && Date.now() < googleKeysExpireAt) return cachedGoogleKeys;
 
   let response;
   try {
-    const url = new URL('https://oauth2.googleapis.com/tokeninfo');
-    url.searchParams.set('id_token', idToken);
-    response = await fetch(url, {
-      method: 'GET',
+    response = await fetch('https://www.googleapis.com/oauth2/v3/certs', {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(10000)
     });
@@ -27,16 +27,76 @@ const verifyGoogleIdToken = async (idToken) => {
     unavailable.statusCode = 503;
     throw unavailable;
   }
+  if (!response.ok) {
+    const unavailable = new Error('Google identity verification is temporarily unavailable.');
+    unavailable.statusCode = 503;
+    throw unavailable;
+  }
 
-  if (!response.ok) throw authenticationError();
-  const claims = await response.json().catch(() => null);
-  if (!claims) throw authenticationError();
+  const payload = await response.json().catch(() => null);
+  if (!payload || !Array.isArray(payload.keys)) {
+    const unavailable = new Error('Google identity verification is temporarily unavailable.');
+    unavailable.statusCode = 503;
+    throw unavailable;
+  }
+
+  const cacheHeader = response.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheHeader.match(/max-age=(\d+)/i);
+  const maxAgeSeconds = maxAgeMatch ? Math.min(Number(maxAgeMatch[1]), 86400) : 300;
+  cachedGoogleKeys = payload.keys;
+  googleKeysExpireAt = Date.now() + Math.max(60, maxAgeSeconds) * 1000;
+  return cachedGoogleKeys;
+};
+
+const verifyGoogleIdToken = async (idToken) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) throw new Error('GOOGLE_CLIENT_ID is not configured');
+
+  const parts = String(idToken || '').split('.');
+  if (parts.length !== 3) throw authenticationError();
+
+  let header;
+  let claims;
+  try {
+    header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+    claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch (error) {
+    throw authenticationError();
+  }
+
+  if (header.alg !== 'RS256' || !header.kid) throw authenticationError();
+  const keys = await getGoogleSigningKeys();
+  const jwk = keys.find((key) => key.kid === header.kid && key.alg === 'RS256' && key.use === 'sig');
+  if (!jwk) {
+    cachedGoogleKeys = null;
+    googleKeysExpireAt = 0;
+    throw authenticationError();
+  }
+
+  let signatureValid = false;
+  try {
+    const publicKey = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+    signatureValid = crypto.verify(
+      'RSA-SHA256',
+      Buffer.from(`${parts[0]}.${parts[1]}`),
+      publicKey,
+      Buffer.from(parts[2], 'base64url')
+    );
+  } catch (error) {
+    throw authenticationError();
+  }
 
   const issuerValid = ['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss);
-  const expiryValid = Number(claims.exp) * 1000 > Date.now();
-  const audienceValid = claims.aud === clientId;
+  const audienceValid = claims.aud === clientId ||
+    (Array.isArray(claims.aud) && claims.aud.includes(clientId));
+  const authorizedPartyValid = !Array.isArray(claims.aud) || claims.azp === clientId;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const expiryValid = Number.isFinite(Number(claims.exp)) && Number(claims.exp) > nowSeconds;
+  const issuedAtValid = Number.isFinite(Number(claims.iat)) && Number(claims.iat) <= nowSeconds + 300;
   const emailVerified = claims.email_verified === true || claims.email_verified === 'true';
-  if (!issuerValid || !expiryValid || !audienceValid || !emailVerified || !claims.sub || !claims.email) {
+
+  if (!signatureValid || !issuerValid || !audienceValid || !authorizedPartyValid ||
+      !expiryValid || !issuedAtValid || !emailVerified || !claims.sub || !claims.email) {
     throw authenticationError();
   }
 
