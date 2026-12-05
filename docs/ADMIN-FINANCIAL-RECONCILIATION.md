@@ -40,3 +40,16 @@ Returns a bounded operational exception queue for administrators. It includes:
 - Supplier payouts in `TRANSFER_UNKNOWN`, plus `TRANSFER_INITIATING`, `TRANSFER_FINALIZING`, or `TRANSFER_PENDING` states unchanged for more than 15 minutes.
 
 The response includes counts, severity, internal record IDs, order/supplier IDs, amount in minor units, currency, status and age. It deliberately excludes bank account details, OTPs, API secrets and raw provider payloads. The endpoint is a read-only alert queue: it does not retry, reconcile, initiate refunds or transfer money. Administrators must use the relevant refund or supplier-payout reconciliation endpoint and investigate ledger balance discrepancies before taking action. Thresholds are operational starting points and should be tuned against actual provider response behaviour.
+
+## Combined admin dashboard
+
+`GET /api/v1/financial-reconciliation/admin/dashboard`
+
+Returns a read-only aggregation for the frontend admin financial operations screen:
+- Existing financial summary (all available currencies)
+- Current operational refund and supplier-transfer exceptions
+- Up to 20 recent supplier payout records and status counts for those recent records
+- Up to 20 recent internal merchant release records
+- Up to 20 recent refund reconciliation audit events
+
+All monetary amounts are integer minor-unit strings. The response omits supplier bank destination details, transfer codes, OTPs and raw provider payloads. The endpoint does not perform any financial action. The summary and exception sections retain their documented limitations; in particular, internal ledger releases are not bank settlement confirmations.
