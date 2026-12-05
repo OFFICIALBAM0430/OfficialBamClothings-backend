@@ -46,6 +46,6 @@ All routes require an authenticated `ADMIN` or `SUPER_ADMIN` session.
 
 - No Paystack Transfer Recipient or Transfer API calls are made in this phase.
 - `APPROVED_AWAITING_TRANSFER` means internally approved and ledger-reserved; it does not mean a bank transfer has been sent or settled.
-- Transfer initiation, provider webhooks, safe retries, reconciliation, bank-account verification and supplier payout statements are a subsequent implementation phase.
+- Transfer initiation, provider webhooks, safe retries, reconciliation, bank-account verification and supplier payout statements are a subsequent implementation phase. Once a transfer has actually been initiated, it cannot be treated as an unsent reservation; any refund must follow provider transfer/refund reconciliation and may require supplier recovery.
 - The ledger reservation migration and supplier payout migration must be applied only after all code is complete and reviewed.
 - No migrations have been executed as part of this work.
