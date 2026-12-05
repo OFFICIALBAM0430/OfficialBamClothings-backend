@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { Order, Shipment, ShipmentCheckpoint, MerchantRelease } = require('../models');
-const { createNotification } = require('./notification.service');
+const { enqueueNotification } = require('./notification-outbox.service');
 const aftership = require('../config/aftership');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -79,22 +79,23 @@ const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlu
       orderId: order.id,
       orderNumber: order.order_number
     });
-    await shipment.update({
-      provider_tracking_id: providerTracking.id,
-      carrier_slug: providerTracking.slug || shipment.carrier_slug,
-      tracking_url: providerTracking.aftership_tracking_url || providerTracking.courier_tracking_link || null,
-      estimated_delivery_at: providerTracking.courier_estimated_delivery_date &&
-        (providerTracking.courier_estimated_delivery_date.estimated_delivery_date ||
-         providerTracking.courier_estimated_delivery_date.estimated_delivery_date_max)
-        ? safeDate(providerTracking.courier_estimated_delivery_date.estimated_delivery_date ||
-          providerTracking.courier_estimated_delivery_date.estimated_delivery_date_max, null)
-        : null,
-      status: mapStatus(providerTracking.tag || 'InfoReceived'),
-      latest_event: providerTracking
-    });
-    await order.update({ fulfilment_status: 'SHIPPED' });
-    try {
-      await createNotification({
+    await sequelize.transaction(async (transaction) => {
+      await shipment.update({
+        provider_tracking_id: providerTracking.id,
+        carrier_slug: providerTracking.slug || shipment.carrier_slug,
+        tracking_url: providerTracking.aftership_tracking_url || providerTracking.courier_tracking_link || null,
+        estimated_delivery_at: providerTracking.courier_estimated_delivery_date &&
+          (providerTracking.courier_estimated_delivery_date.estimated_delivery_date ||
+           providerTracking.courier_estimated_delivery_date.estimated_delivery_date_max)
+          ? safeDate(providerTracking.courier_estimated_delivery_date.estimated_delivery_date ||
+            providerTracking.courier_estimated_delivery_date.estimated_delivery_date_max, null)
+          : null,
+        status: mapStatus(providerTracking.tag || 'InfoReceived'),
+        latest_event: providerTracking
+      }, { transaction });
+      await order.update({ fulfilment_status: 'SHIPPED' }, { transaction });
+      await enqueueNotification({
+        transaction,
         userId: order.user_id,
         type: 'ORDER_SHIPPED',
         title: 'Your order has shipped',
@@ -102,9 +103,7 @@ const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlu
         data: { order_id: String(order.id), order_number: order.order_number, shipment_id: String(shipment.id) },
         dedupeKey: `shipment-created:${shipment.id}`
       });
-    } catch (notificationError) {
-      console.error('Shipment notification could not be created:', notificationError.message);
-    }
+    });
     return shipment;
   } catch (error) {
     await shipment.update({ status: 'REGISTRATION_FAILED' });
@@ -136,6 +135,15 @@ const applyDeliveryToOrder = async (orderId, deliveredAt, transaction) => {
     fulfilment_status: 'DELIVERED',
     order_status: 'DELIVERED'
   }, { transaction });
+  await enqueueNotification({
+    transaction,
+    userId: order.user_id,
+    type: 'ORDER_DELIVERED',
+    title: 'Your order has been delivered',
+    message: `All shipments for order ${order.order_number} have been delivered.`,
+    data: { order_id: String(order.id), order_number: order.order_number },
+    dedupeKey: `order-delivered:${order.id}`
+  });
   return true;
 };
 
@@ -214,21 +222,6 @@ const handleTrackingWebhook = async (event) => {
     return { processed: true, shipmentId: locked.id, status: locked.status, orderDelivered, orderId: locked.order_id };
   });
 
-  if (outcome.orderDelivered) {
-    try {
-      const deliveredOrder = await Order.findByPk(outcome.orderId);
-      if (deliveredOrder) await createNotification({
-        userId: deliveredOrder.user_id,
-        type: 'ORDER_DELIVERED',
-        title: 'Your order has been delivered',
-        message: `All shipments for order ${deliveredOrder.order_number} have been delivered.`,
-        data: { order_id: String(deliveredOrder.id), order_number: deliveredOrder.order_number },
-        dedupeKey: `order-delivered:${deliveredOrder.id}`
-      });
-    } catch (notificationError) {
-      console.error('Delivery notification could not be created:', notificationError.message);
-    }
-  }
   return outcome;
 };
 
