@@ -293,6 +293,14 @@ const refresh = async (rawRefreshToken) => {
   return outcome.tokens;
 };
 
+const logoutAll = async (userId) => {
+  await AuthSession.update(
+    { revoked_at: new Date() },
+    { where: { user_id: userId, revoked_at: null } }
+  );
+  return { logged_out_all_sessions: true };
+};
+
 const logout = async (sessionId, userId) => {
   const session = await AuthSession.findOne({ where: { id: sessionId, user_id: userId } });
   if (session && !session.revoked_at) {
@@ -302,4 +310,4 @@ const logout = async (sessionId, userId) => {
   return { logged_out: true };
 };
 
-module.exports = { register, resendVerification, verifyEmail, login, refresh, logout };
+module.exports = { register, resendVerification, verifyEmail, login, refresh, logout, logoutAll };
