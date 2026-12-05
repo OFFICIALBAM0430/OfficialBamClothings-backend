@@ -202,6 +202,7 @@ const handleTrackingWebhook = async (event) => {
       safeDate(event.ts ? Number(event.ts) * 1000 : null)
     );
     const incomingStatus = mapStatus(tracking.tag);
+    const previousStatus = locked.status;
     const isNewer = !locked.last_event_at || incomingAt.getTime() >= new Date(locked.last_event_at).getTime();
     const isDelivered = tracking.tag === 'Delivered';
     if (isNewer || isDelivered) {
@@ -223,6 +224,48 @@ const handleTrackingWebhook = async (event) => {
         tracking_url: tracking.aftership_tracking_url || tracking.courier_tracking_link || locked.tracking_url,
         latest_event: tracking
       }, { transaction });
+      const shipmentMessages = {
+        IN_TRANSIT: {
+          type: 'SHIPMENT_IN_TRANSIT',
+          title: 'Your order is on its way',
+          message: 'Your shipment is moving through the carrier network.'
+        },
+        OUT_FOR_DELIVERY: {
+          type: 'SHIPMENT_OUT_FOR_DELIVERY',
+          title: 'Your order is out for delivery',
+          message: 'Your shipment is out for delivery. Please make sure someone is available to receive it.'
+        },
+        EXCEPTION: {
+          type: 'SHIPMENT_EXCEPTION',
+          title: 'There is a delivery update',
+          message: 'The carrier reported a delivery exception. We are monitoring the shipment and will share further updates.'
+        },
+        FAILED: {
+          type: 'SHIPMENT_EXCEPTION',
+          title: 'There is a delivery update',
+          message: 'The carrier could not complete the shipment update. Please contact support if delivery is delayed.'
+        }
+      };
+      const notification = shipmentMessages[incomingStatus];
+      if (notification && incomingStatus !== previousStatus && !isDelivered) {
+        const order = await Order.findByPk(locked.order_id, { transaction });
+        if (order) {
+          await enqueueNotification({
+            transaction,
+            userId: order.user_id,
+            type: notification.type,
+            title: notification.title,
+            message: notification.message,
+            data: {
+              order_id: String(order.id),
+              order_number: order.order_number,
+              shipment_id: String(locked.id),
+              shipment_status: incomingStatus
+            },
+            dedupeKey: `shipment-status:${locked.id}:${incomingStatus}:${incomingAt.toISOString()}`
+          });
+        }
+      }
     }
     let orderDelivered = false;
     if (locked.status === 'DELIVERED') {
