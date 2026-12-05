@@ -22,7 +22,8 @@ const expectedModels = [
   'Shipment',
   'ShipmentCheckpoint',
   'MerchantRelease',
-  'RefundReconciliationEvent'
+  'RefundReconciliationEvent',
+  'FinancialAuditLog'
 ];
 
 const checkModels = async () => {
@@ -50,7 +51,9 @@ const checkModels = async () => {
       [models.Order, 'shipments'],
       [models.Shipment, 'checkpoints'],
       [models.Refund, 'reconciliationEvents'],
-      [models.RefundReconciliationEvent, 'admin']
+      [models.RefundReconciliationEvent, 'admin'],
+      [models.User, 'financialAuditLogs'],
+      [models.FinancialAuditLog, 'admin']
     ];
 
     const missingAssociations = associationChecks
