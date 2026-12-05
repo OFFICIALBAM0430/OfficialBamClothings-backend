@@ -4,8 +4,7 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     await queryInterface.addColumn('users', 'google_id', {
       type: Sequelize.STRING(255),
-      allowNull: true,
-      unique: true
+      allowNull: true
     });
     await queryInterface.changeColumn('users', 'password_hash', {
       type: Sequelize.STRING(255),
