@@ -127,4 +127,88 @@ const listLedgerTransactions = async (input = {}) => {
   };
 };
 
-module.exports = { getSummary, listLedgerTransactions };
+
+const getOperationalExceptions = async ({ now = new Date() } = {}) => {
+  const currentTime = new Date(now);
+  const refundCutoff = new Date(currentTime.getTime() - 10 * 60 * 1000);
+  const payoutCutoff = new Date(currentTime.getTime() - 15 * 60 * 1000);
+
+  const [refunds, payouts] = await Promise.all([
+    Refund.findAll({
+      where: {
+        [Op.or]: [
+          { status: { [Op.in]: ['INITIATION_UNKNOWN', 'NEEDS_ATTENTION'] } },
+          {
+            status: 'PROCESSING',
+            provider_status: 'processed',
+            updated_at: { [Op.lte]: refundCutoff }
+          }
+        ]
+      },
+      attributes: ['id', 'order_id', 'amount_minor', 'currency_code', 'status', 'provider_status', 'updated_at'],
+      order: [['updated_at', 'ASC']],
+      limit: 100
+    }),
+    require('../models').SupplierPayout.findAll({
+      where: {
+        [Op.or]: [
+          { status: 'TRANSFER_UNKNOWN' },
+          {
+            status: { [Op.in]: ['TRANSFER_INITIATING', 'TRANSFER_FINALIZING', 'TRANSFER_PENDING'] },
+            updated_at: { [Op.lte]: payoutCutoff }
+          }
+        ]
+      },
+      attributes: ['id', 'order_id', 'supplier_id', 'amount_minor', 'currency_code', 'status', 'transfer_status', 'updated_at'],
+      order: [['updated_at', 'ASC']],
+      limit: 100
+    })
+  ]);
+
+  const ageMinutes = (value) => Math.max(0, Math.floor((currentTime.getTime() - new Date(value).getTime()) / 60000));
+  const refundItems = refunds.map((item) => ({
+    type: 'REFUND',
+    id: String(item.id),
+    order_id: String(item.order_id),
+    amount_minor: String(item.amount_minor),
+    currency_code: item.currency_code,
+    status: item.status,
+    provider_status: item.provider_status,
+    age_minutes: ageMinutes(item.updated_at),
+    severity: item.status === 'INITIATION_UNKNOWN' || item.status === 'NEEDS_ATTENTION' ? 'HIGH' : 'MEDIUM',
+    updated_at: item.updated_at
+  }));
+  const payoutItems = payouts.map((item) => ({
+    type: 'SUPPLIER_PAYOUT',
+    id: String(item.id),
+    order_id: String(item.order_id),
+    supplier_id: String(item.supplier_id),
+    amount_minor: String(item.amount_minor),
+    currency_code: item.currency_code,
+    status: item.status,
+    provider_status: item.transfer_status,
+    age_minutes: ageMinutes(item.updated_at),
+    severity: item.status === 'TRANSFER_UNKNOWN' ? 'CRITICAL' : 'HIGH',
+    updated_at: item.updated_at
+  }));
+  const exceptions = [...refundItems, ...payoutItems]
+    .sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at));
+  return {
+    generated_at: currentTime.toISOString(),
+    thresholds: {
+      refund_local_finalization_minutes: 10,
+      supplier_transfer_stale_minutes: 15
+    },
+    counts: {
+      total: exceptions.length,
+      refunds: refundItems.length,
+      supplier_payouts: payoutItems.length,
+      critical: exceptions.filter((item) => item.severity === 'CRITICAL').length,
+      high: exceptions.filter((item) => item.severity === 'HIGH').length,
+      medium: exceptions.filter((item) => item.severity === 'MEDIUM').length
+    },
+    exceptions
+  };
+};
+
+module.exports = { getSummary, listLedgerTransactions, getOperationalExceptions };
