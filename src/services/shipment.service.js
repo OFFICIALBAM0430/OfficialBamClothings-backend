@@ -85,6 +85,10 @@ const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlu
 const applyDeliveryToOrder = async (orderId, deliveredAt, transaction) => {
   const order = await Order.findByPk(orderId, { transaction, lock: transaction.LOCK.UPDATE });
   if (!order || order.delivered_at) return;
+  // A carrier event must never revive an order that was cancelled, refunded,
+  // or placed under payment review after the parcel was registered.
+  if (!['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment_status) ||
+      ['CANCELLED', 'REFUNDED', 'PAYMENT_REVIEW'].includes(order.order_status)) return;
   const shipments = await Shipment.findAll({
     where: { order_id: orderId },
     transaction,
