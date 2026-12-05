@@ -15,5 +15,7 @@ module.exports = sequelize.define('Order', {
   payment_status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: 'UNPAID' },
   fulfilment_status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: 'UNFULFILLED' },
   reservation_expires_at: { type: DataTypes.DATE, allowNull: false },
+  delivered_at: { type: DataTypes.DATE, allowNull: true },
+  return_window_ends_at: { type: DataTypes.DATE, allowNull: true },
   idempotency_key: { type: DataTypes.STRING(100), allowNull: false }
 }, { tableName: 'orders', timestamps: true, underscored: true, indexes: [{ unique: true, fields: ['user_id','idempotency_key'] }] });
