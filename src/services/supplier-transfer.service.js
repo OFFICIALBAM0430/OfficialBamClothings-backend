@@ -20,7 +20,7 @@ const {
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ACTIVE_REFUND_STATUSES = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
-const IN_FLIGHT_STATUSES = ['TRANSFER_INITIATING', 'TRANSFER_UNKNOWN', 'TRANSFER_PENDING', 'TRANSFER_OTP_REQUIRED'];
+const IN_FLIGHT_STATUSES = ['TRANSFER_INITIATING', 'TRANSFER_UNKNOWN', 'TRANSFER_PENDING', 'TRANSFER_OTP_REQUIRED', 'TRANSFER_FINALIZING'];
 
 const initiateSupplierPayoutTransfer = async ({ payoutId, adminUserId }) => {
   if (String(process.env.PAYSTACK_SUPPLIER_TRANSFERS_ENABLED).toLowerCase() !== 'true') {
@@ -152,14 +152,38 @@ const initiateSupplierPayoutTransfer = async ({ payoutId, adminUserId }) => {
 };
 
 const finalizeSupplierPayoutTransfer = async ({ payoutId, adminUserId, otp }) => {
-  const payout = await SupplierPayout.findByPk(payoutId);
-  if (!payout) throw fail(404, 'Supplier payout not found.');
-  if (payout.status !== 'TRANSFER_OTP_REQUIRED' || !payout.transfer_code) {
-    throw fail(409, 'This payout is not awaiting Paystack OTP finalization.');
-  }
-  if (String(payout.transfer_initiated_by) === String(adminUserId)) {
-    throw fail(403, 'A different administrator must finalize this transfer.');
-  }
+  // Claim OTP finalization atomically before calling Paystack. Without this
+  // state transition, two administrators could submit the same OTP concurrently.
+  const payoutSnapshot = await SupplierPayout.findByPk(payoutId);
+  if (!payoutSnapshot) throw fail(404, 'Supplier payout not found.');
+
+  const payout = await sequelize.transaction({
+    isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
+  }, async (transaction) => {
+    const order = await Order.findByPk(payoutSnapshot.order_id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!order) throw fail(404, 'Supplier payout order not found.');
+
+    const lockedPayout = await SupplierPayout.findByPk(payoutId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!lockedPayout) throw fail(404, 'Supplier payout not found.');
+    if (lockedPayout.status !== 'TRANSFER_OTP_REQUIRED' || !lockedPayout.transfer_code) {
+      throw fail(409, 'This payout is not awaiting Paystack OTP finalization.');
+    }
+    if (String(lockedPayout.transfer_initiated_by) === String(adminUserId)) {
+      throw fail(403, 'A different administrator must finalize this transfer.');
+    }
+
+    await lockedPayout.update({
+      status: 'TRANSFER_FINALIZING',
+      transfer_status: 'finalizing'
+    }, { transaction });
+    return lockedPayout;
+  });
 
   let result;
   try {
@@ -169,7 +193,7 @@ const finalizeSupplierPayoutTransfer = async ({ payoutId, adminUserId, otp }) =>
       status: 'TRANSFER_UNKNOWN',
       transfer_status: 'unknown',
       transfer_failure_reason: 'OTP finalization response was inconclusive. Verify the existing transfer reference before retrying.'
-    }, { where: { id: payout.id, status: 'TRANSFER_OTP_REQUIRED' } });
+    }, { where: { id: payout.id, status: 'TRANSFER_FINALIZING' } });
     throw fail(503, 'Transfer finalization outcome is unknown. Reconcile the existing transfer before retrying.');
   }
 
@@ -180,18 +204,24 @@ const finalizeSupplierPayoutTransfer = async ({ payoutId, adminUserId, otp }) =>
       status: 'TRANSFER_UNKNOWN',
       transfer_status: 'unknown',
       transfer_failure_reason: 'Paystack finalization response did not match the stored payout.'
-    }, { where: { id: payout.id } });
+    }, { where: { id: payout.id, status: 'TRANSFER_FINALIZING' } });
     throw fail(502, 'Transfer finalization response could not be matched safely.');
   }
 
   if (String(result.status).toLowerCase() === 'success') {
     await handleProviderTransferEvent(result);
-  } else {
+  } else if (['pending', 'received'].includes(String(result.status).toLowerCase())) {
     await SupplierPayout.update({
       status: 'TRANSFER_PENDING',
-      transfer_status: String(result.status || 'pending').toLowerCase(),
+      transfer_status: String(result.status).toLowerCase(),
       transfer_code: result.transfer_code || payout.transfer_code
-    }, { where: { id: payout.id } });
+    }, { where: { id: payout.id, status: 'TRANSFER_FINALIZING' } });
+  } else {
+    await SupplierPayout.update({
+      status: 'TRANSFER_UNKNOWN',
+      transfer_status: String(result.status || 'unknown').toLowerCase(),
+      transfer_failure_reason: 'Paystack returned an inconclusive OTP finalization state. Reconcile the existing transfer.'
+    }, { where: { id: payout.id, status: 'TRANSFER_FINALIZING' } });
   }
   return SupplierPayout.findByPk(payout.id);
 };
