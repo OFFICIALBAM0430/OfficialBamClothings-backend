@@ -312,19 +312,20 @@ const listAdminRefundExceptions = async ({ limit = 25, offset = 0 } = {}) => {
 const reconcileRefundAsAdmin = async ({ refundId, adminUserId }) => {
   try {
     const result = await reconcileRefund({ refundId });
+    const latestRefund = await Refund.findByPk(refundId);
     await RefundReconciliationEvent.create({
       refund_id: refundId,
       admin_user_id: adminUserId,
       action: 'RECONCILE',
-      outcome: result && result.refund && result.refund.status === 'PROCESSED' && result.refund.completed_at ? 'RESOLVED' : 'PENDING',
-      provider_status: result && result.refund ? result.refund.provider_status : null,
+      outcome: latestRefund && latestRefund.status === 'PROCESSED' && latestRefund.completed_at ? 'RESOLVED' : 'PENDING',
+      provider_status: latestRefund ? latestRefund.provider_status : null,
       details: result && result.ignored
         ? 'Paystack reconciliation returned no matching local refund; manual investigation is required.'
-        : result && result.refund && result.refund.status === 'PROCESSED' && result.refund.completed_at
+        : latestRefund && latestRefund.status === 'PROCESSED' && latestRefund.completed_at
           ? 'Paystack confirmed the refund and the matching ledger reversal was posted.'
           : 'Paystack status was checked, but the refund is not fully resolved yet.'
     });
-    return result;
+    return { ...result, refund: latestRefund || (result && result.refund) };
   } catch (error) {
     const refund = await Refund.findByPk(refundId);
     await RefundReconciliationEvent.create({
