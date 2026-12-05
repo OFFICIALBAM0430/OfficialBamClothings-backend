@@ -3,14 +3,16 @@
 const crypto = require('crypto');
 
 jest.mock('../models', () => ({
-  User: {},
-  Role: {}
+  User: { findOne: jest.fn(), create: jest.fn() },
+  Role: { findOne: jest.fn(), findByPk: jest.fn() }
 }));
 jest.mock('../services/auth.service', () => ({
   createSession: jest.fn()
 }));
 
-const { verifyGoogleIdToken } = require('../services/google-auth.service');
+const { User, Role } = require('../models');
+const { createSession } = require('../services/auth.service');
+const { verifyGoogleIdToken, signInWithGoogle } = require('../services/google-auth.service');
 
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048
@@ -42,6 +44,11 @@ const makeToken = (overrides = {}) => {
 
 describe('Google ID token verification', () => {
   const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    createSession.mockResolvedValue({ access_token: 'access', refresh_token: 'refresh' });
+  });
 
   beforeAll(() => {
     process.env.GOOGLE_CLIENT_ID = 'officialbam-test-client';
@@ -83,6 +90,58 @@ describe('Google ID token verification', () => {
     parts[2] = Buffer.alloc(256, 7).toString('base64url');
     await expect(verifyGoogleIdToken(parts.join('.')))
       .rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  test('creates a verified CUSTOMER account for a new Google identity', async () => {
+    User.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    Role.findOne.mockResolvedValue({ id: '5', name: 'CUSTOMER' });
+    const createdUser = {
+      id: '22',
+      first_name: 'Test',
+      last_name: 'Customer',
+      email: 'customer@example.com',
+      role_id: '5',
+      status: 'ACTIVE',
+      email_verified_at: new Date(),
+      update: jest.fn().mockResolvedValue(undefined)
+    };
+    User.create.mockResolvedValue(createdUser);
+
+    const result = await signInWithGoogle(makeToken());
+
+    expect(User.create).toHaveBeenCalledWith(expect.objectContaining({
+      role_id: '5',
+      email: 'customer@example.com',
+      google_id: 'google-subject-123',
+      password_hash: null,
+      status: 'ACTIVE'
+    }));
+    expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ id: '22' }));
+    expect(result.user.role).toBe('CUSTOMER');
+    expect(result.access_token).toBe('access');
+  });
+
+  test('links a Google identity to an existing verified-email account without changing its role', async () => {
+    User.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: '31',
+      role_id: '9',
+      first_name: 'Existing',
+      last_name: 'Admin',
+      email: 'customer@example.com',
+      google_id: null,
+      email_verified_at: new Date(),
+      status: 'ACTIVE',
+      role: { name: 'ADMIN' },
+      save: jest.fn().mockResolvedValue(undefined),
+      update: jest.fn().mockResolvedValue(undefined)
+    });
+
+    const result = await signInWithGoogle(makeToken());
+
+    expect(User.create).not.toHaveBeenCalled();
+    expect(User.findOne.mock.results[1].value.google_id).toBe('google-subject-123');
+    expect(createSession).toHaveBeenCalled();
+    expect(result.user.role).toBe('ADMIN');
   });
 
   test('rejects an expired token', async () => {
