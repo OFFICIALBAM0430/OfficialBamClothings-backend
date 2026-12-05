@@ -22,6 +22,9 @@ const Refund = require('./refund');
 const LedgerAccount = require('./ledgerAccount');
 const LedgerTransaction = require('./ledgerTransaction');
 const LedgerEntry = require('./ledgerEntry');
+const ShippingZone = require('./shippingZone');
+const ShippingRate = require('./shippingRate');
+const ShippingQuote = require('./shippingQuote');
 
 // Identity relationships
 Role.hasMany(User, { foreignKey: 'role_id', as: 'users' });
@@ -71,6 +74,18 @@ User.hasMany(EmailVerificationToken, { foreignKey: 'user_id', as: 'emailVerifica
 EmailVerificationToken.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 User.hasMany(AuthSession, { foreignKey: 'user_id', as: 'authSessions' });
 AuthSession.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+// Shipping relationships
+ShippingZone.hasMany(ShippingRate, { foreignKey: 'zone_id', as: 'rates' });
+ShippingRate.belongsTo(ShippingZone, { foreignKey: 'zone_id', as: 'zone' });
+ShippingRate.hasMany(ShippingQuote, { foreignKey: 'shipping_rate_id', as: 'quotes' });
+ShippingQuote.belongsTo(ShippingRate, { foreignKey: 'shipping_rate_id', as: 'rate' });
+User.hasMany(ShippingQuote, { foreignKey: 'user_id', as: 'shippingQuotes' });
+ShippingQuote.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+Cart.hasMany(ShippingQuote, { foreignKey: 'cart_id', as: 'shippingQuotes' });
+ShippingQuote.belongsTo(Cart, { foreignKey: 'cart_id', as: 'cart' });
+Address.hasMany(ShippingQuote, { foreignKey: 'shipping_address_id', as: 'shippingQuotes' });
+ShippingQuote.belongsTo(Address, { foreignKey: 'shipping_address_id', as: 'shippingAddress' });
 
 // Cart, order and payment relationships
 User.hasOne(Cart, { foreignKey: 'user_id', as: 'cart' });
@@ -129,5 +144,8 @@ module.exports = {
   Refund,
   LedgerAccount,
   LedgerTransaction,
-  LedgerEntry
+  LedgerEntry,
+  ShippingZone,
+  ShippingRate,
+  ShippingQuote
 };
