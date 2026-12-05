@@ -7,6 +7,7 @@ const ProductVariant = require('./productVariant');
 const ProductImage = require('./productImage');
 const Supplier = require('./supplier');
 const SupplierPayout = require('./supplierPayout');
+const SupplierPayoutDestination = require('./supplierPayoutDestination');
 const SupplierProduct = require('./supplierProduct');
 const InventoryLocation = require('./inventoryLocation');
 const Inventory = require('./inventory');
@@ -54,6 +55,14 @@ ProductImage.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant'
 // Supplier relationships
 Supplier.hasMany(SupplierProduct, { foreignKey: 'supplier_id', as: 'supplierProducts' });
 Supplier.hasMany(SupplierPayout, { foreignKey: 'supplier_id', as: 'payouts' });
+Supplier.hasMany(SupplierPayoutDestination, { foreignKey: 'supplier_id', as: 'payoutDestinations' });
+SupplierPayoutDestination.belongsTo(Supplier, { foreignKey: 'supplier_id', as: 'supplier' });
+User.hasMany(SupplierPayoutDestination, { foreignKey: 'created_by', as: 'createdSupplierPayoutDestinations' });
+User.hasMany(SupplierPayoutDestination, { foreignKey: 'verified_by', as: 'verifiedSupplierPayoutDestinations' });
+User.hasMany(SupplierPayoutDestination, { foreignKey: 'revoked_by', as: 'revokedSupplierPayoutDestinations' });
+SupplierPayoutDestination.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
+SupplierPayoutDestination.belongsTo(User, { foreignKey: 'verified_by', as: 'verifier' });
+SupplierPayoutDestination.belongsTo(User, { foreignKey: 'revoked_by', as: 'revoker' });
 SupplierPayout.belongsTo(Supplier, { foreignKey: 'supplier_id', as: 'supplier' });
 User.hasMany(SupplierPayout, { foreignKey: 'requested_by', as: 'requestedSupplierPayouts' });
 User.hasMany(SupplierPayout, { foreignKey: 'approved_by', as: 'approvedSupplierPayouts' });
@@ -157,6 +166,7 @@ module.exports = {
   ProductImage,
   Supplier,
   SupplierPayout,
+  SupplierPayoutDestination,
   SupplierProduct,
   InventoryLocation,
   Inventory,
