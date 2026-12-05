@@ -17,7 +17,7 @@ Amounts use the order currency's minor unit. For NGN, this is kobo. The server s
 
 The backend sends the transaction reference, amount, currency, customer note and a unique merchant refund reference to Paystack. The local refund remains pending until a verified Paystack refund webhook confirms the final state.
 
-## Reconciliation
+## Customer refund history\n\n`GET /api/v1/refunds/orders/:orderId` (authenticated). Customers can only view refunds for their own order. Administrators can view refunds for any order. Provider references and internal reconciliation fields are not exposed.\n\n## Reconciliation
 `POST /api/v1/refunds/admin/refunds/:refundId/reconcile`
 
 Use this for an uncertain initiation or a missed webhook. It queries Paystack by the merchant refund reference. Do not manually submit a second refund when the first request's outcome is unknown.
