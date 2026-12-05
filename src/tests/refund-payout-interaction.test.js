@@ -24,10 +24,15 @@ jest.mock('../services/supplier-payout.service', () => ({
   cancelUnsentSupplierPayoutsForRefund: jest.fn()
 }));
 
+jest.mock('../services/notification-outbox.service', () => ({
+  enqueueNotification: jest.fn().mockResolvedValue(undefined)
+}));
+
 const { sequelize } = require('../config/database');
 const { Refund, Order, Payment, MerchantRelease, SupplierPayout } = require('../models');
 const { refundFromEscrow, refundFromMerchantPayable } = require('../services/escrow-ledger.service');
 const { cancelUnsentSupplierPayoutsForRefund } = require('../services/supplier-payout.service');
+const { enqueueNotification } = require('../services/notification-outbox.service');
 const { handleProviderRefundEvent } = require('../services/refund.service');
 
 const transaction = { LOCK: { UPDATE: 'UPDATE' } };
@@ -73,6 +78,8 @@ beforeEach(() => {
   });
   Order.findByPk.mockResolvedValue({
     id: 41,
+    user_id: 17,
+    order_number: 'OBC-41-TEST',
     update: jest.fn(async (values) => values)
   });
   Payment.findByPk.mockResolvedValue({ amount_minor: '100000' });
@@ -101,6 +108,12 @@ describe('refund and supplier payout interaction', () => {
     expect(refundFromEscrow).not.toHaveBeenCalled();
     expect(refund.status).toBe('PROCESSED');
     expect(refund.completed_at).toBeTruthy();
+    expect(enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      transaction,
+      userId: 17,
+      type: 'REFUND_PROCESSED',
+      dedupeKey: 'refund-processed:51'
+    }));
   });
 
   test('locks the order before locking the refund during finalization', async () => {
