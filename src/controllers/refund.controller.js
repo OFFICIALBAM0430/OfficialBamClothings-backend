@@ -1,4 +1,5 @@
 const service = require('../services/refund.service');
+
 const requestRefund = async (req, res, next) => {
   try {
     const refund = await service.requestRefund({
@@ -14,6 +15,7 @@ const requestRefund = async (req, res, next) => {
     });
   } catch (error) { return next(error); }
 };
+
 const listOrderRefunds = async (req, res, next) => {
   try {
     const refunds = await service.listOrderRefunds({
@@ -24,10 +26,32 @@ const listOrderRefunds = async (req, res, next) => {
     return res.status(200).json({ success: true, data: refunds });
   } catch (error) { return next(error); }
 };
+
 const reconcile = async (req, res, next) => {
   try {
-    const result = await service.reconcileRefund({ refundId: req.validatedParams.refundId });
+    const result = await service.reconcileRefundAsAdmin({
+      refundId: req.validatedParams.refundId,
+      adminUserId: req.user.id
+    });
     return res.status(200).json({ success: true, data: result });
   } catch (error) { return next(error); }
 };
-module.exports = { requestRefund, listOrderRefunds, reconcile };
+
+const listAdminExceptions = async (req, res, next) => {
+  try {
+    const result = await service.listAdminRefundExceptions(req.adminQuery);
+    return res.status(200).json({ success: true, data: result });
+  } catch (error) { return next(error); }
+};
+
+const listReconciliationEvents = async (req, res, next) => {
+  try {
+    const events = await service.listRefundReconciliationEvents({
+      refundId: req.validatedParams.refundId,
+      limit: req.adminQuery.limit
+    });
+    return res.status(200).json({ success: true, data: events });
+  } catch (error) { return next(error); }
+};
+
+module.exports = { requestRefund, listOrderRefunds, reconcile, listAdminExceptions, listReconciliationEvents };
