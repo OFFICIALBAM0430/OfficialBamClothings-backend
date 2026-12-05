@@ -95,7 +95,7 @@ const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, i
     }
     const shippingMinor = safeMinor(quote.shipping_minor, 'shipping amount');
     const totalMinor = safeMinor(subtotal + shippingMinor, 'order total');
-    const reservationMinutes = Math.min(60, Math.max(5, Number(process.env.ORDER_RESERVATION_MINUTES || 30)));
+    const configuredMinutes = Number.parseInt(process.env.ORDER_RESERVATION_MINUTES || '30', 10);\n    const reservationMinutes = Number.isInteger(configuredMinutes) ? Math.min(60, Math.max(5, configuredMinutes)) : 30;
     const reservationExpiresAt = new Date(Date.now() + reservationMinutes * 60 * 1000);
 
     const order = await Order.create({
