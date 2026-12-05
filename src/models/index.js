@@ -11,6 +11,7 @@ const InventoryLocation = require('./inventoryLocation');
 const Inventory = require('./inventory');
 const InventoryMovement = require('./inventoryMovement');
 const StockReservation = require('./stockReservation');
+const EmailVerificationToken = require('./emailVerificationToken');
 
 // Identity relationships
 Role.hasMany(User, { foreignKey: 'role_id', as: 'users' });
@@ -56,6 +57,9 @@ InventoryMovement.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
 Inventory.hasMany(StockReservation, { foreignKey: 'inventory_id', as: 'reservations' });
 StockReservation.belongsTo(Inventory, { foreignKey: 'inventory_id', as: 'inventory' });
 
+User.hasMany(EmailVerificationToken, { foreignKey: 'user_id', as: 'emailVerificationTokens' });
+EmailVerificationToken.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
 module.exports = {
   Role,
   User,
@@ -69,5 +73,6 @@ module.exports = {
   InventoryLocation,
   Inventory,
   InventoryMovement,
-  StockReservation
+  StockReservation,
+  EmailVerificationToken
 };
