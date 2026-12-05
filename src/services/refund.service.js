@@ -265,55 +265,81 @@ const handleProviderRefundEvent = async (eventData) => {
   }
 
   const status = mapProviderStatus(eventData.status);
+  const transition = await sequelize.transaction({
+    isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
+  }, async (transaction) => {
+    // Serialize every event for this order/refund using the same lock order
+    // as refund requests and supplier transfers: order first, refund second.
+    const snapshot = await Refund.findByPk(refund.id, { transaction });
+    if (!snapshot) return { ignored: true };
+    const order = await Order.findByPk(snapshot.order_id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!order) throw fail(404, 'Refund order not found.');
+    const lockedRefund = await Refund.findByPk(refund.id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!lockedRefund) return { ignored: true };
 
-  // A processed refund is financially final locally. Delayed provider events
-  // must never move it back to a pending/failed state or alter its ledger.
-  if (refund.status === 'PROCESSED' && status !== 'PROCESSED') {
-    return { ignored: false, refund, stale: true };
-  }
+    // A processed provider status in PROCESSING means Paystack has confirmed
+    // success but local ledger finalization has not committed yet. Older
+    // pending/failed events must not overwrite that state.
+    const providerAlreadyProcessed =
+      String(lockedRefund.provider_status || '').toLowerCase() === 'processed';
+    if ((lockedRefund.status === 'PROCESSED' && status !== 'PROCESSED') ||
+        (providerAlreadyProcessed && status !== 'PROCESSED')) {
+      return { ignored: false, refund: lockedRefund, stale: true };
+    }
 
-  // Do not let an older non-terminal event overwrite a terminal failure.
-  // A later explicit processed event is still allowed to correct the state.
-  if (refund.status === 'FAILED' && status !== 'PROCESSED' && status !== 'FAILED') {
-    return { ignored: false, refund, stale: true };
-  }
+    if (lockedRefund.status === 'PROCESSED' && status === 'PROCESSED' && lockedRefund.completed_at) {
+      return { ignored: false, refund: lockedRefund, duplicate: true };
+    }
 
-  if (refund.status === 'PROCESSED' && status === 'PROCESSED' && refund.completed_at) {
-    return { ignored: false, refund, duplicate: true };
-  }
+    // A terminal failure can only be corrected by an explicit processed event.
+    if (lockedRefund.status === 'FAILED' && status !== 'PROCESSED' && status !== 'FAILED') {
+      return { ignored: false, refund: lockedRefund, stale: true };
+    }
 
-  await refund.update({
-    // Keep the refund blocking escrow release until the matching ledger
-    // reversal is committed by finalizeProcessedRefund().
-    status: status === 'PROCESSED' ? 'PROCESSING' : status,
-    provider_status: eventData.status || status,
-    provider_refund_id: eventData.id ? String(eventData.id) : refund.provider_refund_id
-  });
-  if (status === 'PROCESSED') await finalizeProcessedRefund(refund.id);
-  if (status === 'FAILED') {
-    const order = await Order.findByPk(refund.order_id);
-    if (order) {
+    await lockedRefund.update({
+      status: status === 'PROCESSED' ? 'PROCESSING' : status,
+      provider_status: eventData.status || status,
+      provider_refund_id: eventData.id ? String(eventData.id) : lockedRefund.provider_refund_id
+    }, { transaction });
+
+    if (status === 'FAILED') {
       const [processedRows, pendingRows] = await Promise.all([
-        Refund.findAll({ where: { payment_id: refund.payment_id, status: 'PROCESSED' } }),
-        Refund.findAll({ where: { payment_id: refund.payment_id, status: { [Op.in]: activeStatuses } } })
+        Refund.findAll({
+          where: { payment_id: lockedRefund.payment_id, status: 'PROCESSED' },
+          transaction
+        }),
+        Refund.findAll({
+          where: { payment_id: lockedRefund.payment_id, status: { [Op.in]: activeStatuses } },
+          transaction
+        })
       ]);
       const processedAmount = processedRows.reduce((sum, row) => sum + Number(row.amount_minor), 0);
-      const payment = await Payment.findByPk(refund.payment_id);
+      const payment = await Payment.findByPk(lockedRefund.payment_id, { transaction });
       const fullyRefunded = payment && processedAmount >= Number(payment.amount_minor);
-      const hasPending = pendingRows.length > 0;
+      const hasPending = pendingRows.some((row) => String(row.id) !== String(lockedRefund.id));
       const nextStatus = fullyRefunded ? 'REFUNDED' : hasPending ? 'REFUND_PENDING' : processedAmount > 0 ? 'PARTIALLY_REFUNDED' : 'PAID';
       await order.update({
         payment_status: nextStatus,
         order_status: fullyRefunded ? 'REFUNDED' : processedAmount > 0 ? 'PARTIALLY_REFUNDED' : 'CONFIRMED'
-      });
+      }, { transaction });
+    } else if (['PENDING', 'PROCESSING', 'NEEDS_ATTENTION'].includes(status)) {
+      if (!['REFUNDED', 'PARTIALLY_REFUNDED'].includes(order.payment_status)) {
+        await order.update({ payment_status: 'REFUND_PENDING' }, { transaction });
+      }
     }
-  } else if (['PENDING', 'PROCESSING', 'NEEDS_ATTENTION'].includes(status)) {
-    const order = await Order.findByPk(refund.order_id);
-    if (order && !['REFUNDED', 'PARTIALLY_REFUNDED'].includes(order.payment_status)) {
-      await order.update({ payment_status: 'REFUND_PENDING' });
-    }
-  }
-  return { ignored: false, refund };
+
+    return { ignored: false, refund: lockedRefund };
+  });
+
+  if (transition.ignored || transition.stale || transition.duplicate) return transition;
+  if (status === 'PROCESSED') await finalizeProcessedRefund(refund.id);
+  return { ...transition, refund: await Refund.findByPk(refund.id) || transition.refund };
 };
 
 const listOrderRefunds = async ({ orderId, userId, isAdmin = false }) => {
