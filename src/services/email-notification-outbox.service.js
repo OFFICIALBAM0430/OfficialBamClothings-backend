@@ -19,13 +19,10 @@ const enqueueEmailNotification = async ({ transaction, userId, type, title, mess
   return EmailNotificationOutbox.findOrCreate({
     where: { dedupe_key: String(dedupeKey).slice(0, 180) },
     defaults: {
-      user_id: userId,
-      type,
-      title: String(title).slice(0, 160),
+      user_id: userId, type, title: String(title).slice(0, 160),
       message: String(message).slice(0, 1000),
       data: data && typeof data === 'object' && !Array.isArray(data) ? data : {},
-      dedupe_key: String(dedupeKey).slice(0, 180),
-      status: 'PENDING',
+      dedupe_key: String(dedupeKey).slice(0, 180), status: 'PENDING',
       next_attempt_at: new Date()
     },
     transaction
@@ -41,53 +38,51 @@ const deliverEmailNotificationOutbox = async ({ limit = 25, now = new Date() } =
   const results = [];
   for (const candidate of candidates) {
     try {
-      const event = await sequelize.transaction(async (transaction) => {
+      const outcome = await sequelize.transaction(async (transaction) => {
         const row = await EmailNotificationOutbox.findByPk(candidate.id, {
           transaction, lock: transaction.LOCK.UPDATE, skipLocked: true
         });
         if (!row || row.status !== 'PENDING' ||
-            new Date(row.next_attempt_at).getTime() > now.getTime()) return null;
+            new Date(row.next_attempt_at).getTime() > now.getTime()) return 'SKIPPED';
         const user = await User.findByPk(row.user_id, { transaction });
         if (!user || !user.email || !user.email_verified_at) {
           await row.update({ status: 'SKIPPED', attempts: row.attempts + 1 }, { transaction });
-          return null;
+          return 'SKIPPED';
         }
-        return {
-          id: row.id, userId: user.id, email: user.email,
-          name: [user.first_name, user.last_name].filter(Boolean).join(' '),
-          type: row.type, title: row.title, message: row.message,
-          data: row.data || {}, dedupeKey: row.dedupe_key
-        };
-      });
-      if (!event) {
-        results.push({ id: candidate.id, delivered: false, skipped: true });
-        continue;
-      }
-      const safeTitle = escapeHtml(event.title);
-      const safeMessage = escapeHtml(event.message);
-      const orderId = event.data.order_id ? escapeHtml(String(event.data.order_id)) : null;
-      const htmlContent = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#101F3D"><div style="max-width:600px;margin:auto;padding:24px"><h2>OfficialBamClothings</h2><h3>${safeTitle}</h3><p>Hello ${escapeHtml(event.name)},</p><p>${safeMessage}</p>${orderId ? `<p>Order reference: ${orderId}</p>` : ''}<p>Sign in to your account for more details.</p></div></body></html>`;
-      await sendTransactionalEmail({
-        to: event.email, toName: event.name, subject: event.title,
-        htmlContent, textContent: `OfficialBamClothings — ${event.title}. ${event.message}${orderId ? ` Order reference: ${orderId}.` : ''}`,
-        tags: ['customer-notification', event.type.toLowerCase().replace(/_/g, '-')]
-      });
-      await EmailNotificationOutbox.update({
-        status: 'DELIVERED', attempts: sequelize.literal ? sequelize.literal('"attempts" + 1') : 1,
-        delivered_at: new Date(), last_error_code: null
-      }, { where: { id: event.id, status: 'PENDING' } });
-      results.push({ id: candidate.id, delivered: true });
-    } catch (error) {
-      const row = await EmailNotificationOutbox.findByPk(candidate.id).catch(() => null);
-      if (row && row.status === 'PENDING') {
-        const attempts = row.attempts + 1;
-        const terminal = attempts >= 10;
-        const delayMs = Math.min(60 * 60 * 1000, 1000 * (2 ** Math.min(attempts, 12)));
+
+        const name = [user.first_name, user.last_name].filter(Boolean).join(' ');
+        const orderId = row.data && row.data.order_id ? escapeHtml(String(row.data.order_id)) : null;
+        const htmlContent = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#101F3D"><div style="max-width:600px;margin:auto;padding:24px"><h2>OfficialBamClothings</h2><h3>${escapeHtml(row.title)}</h3><p>Hello ${escapeHtml(name)},</p><p>${escapeHtml(row.message)}</p>${orderId ? `<p>Order reference: ${orderId}</p>` : ''}<p>Sign in to your account for more details.</p></div></body></html>`;
+        await sendTransactionalEmail({
+          to: user.email, toName: name, subject: row.title, htmlContent,
+          textContent: `OfficialBamClothings — ${row.title}. ${row.message}${orderId ? ` Order reference: ${orderId}.` : ''}`,
+          tags: ['customer-notification', row.type.toLowerCase().replace(/_/g, '-')]
+        });
         await row.update({
-          attempts, status: terminal ? 'FAILED' : 'PENDING',
-          next_attempt_at: new Date(Date.now() + delayMs),
-          last_error_code: String(error.name || 'EMAIL_DELIVERY_ERROR').slice(0, 80)
-        }).catch((retryError) => console.error('Email outbox retry bookkeeping failed:', retryError.message));
+          status: 'DELIVERED', attempts: row.attempts + 1,
+          delivered_at: new Date(), last_error_code: null
+        }, { transaction });
+        return 'DELIVERED';
+      });
+      results.push({ id: candidate.id, delivered: outcome === 'DELIVERED', skipped: outcome === 'SKIPPED' });
+    } catch (error) {
+      try {
+        await sequelize.transaction(async (transaction) => {
+          const row = await EmailNotificationOutbox.findByPk(candidate.id, {
+            transaction, lock: transaction.LOCK.UPDATE
+          });
+          if (!row || row.status !== 'PENDING') return;
+          const attempts = row.attempts + 1;
+          const terminal = attempts >= 10;
+          const delayMs = Math.min(60 * 60 * 1000, 1000 * (2 ** Math.min(attempts, 12)));
+          await row.update({
+            attempts, status: terminal ? 'FAILED' : 'PENDING',
+            next_attempt_at: new Date(Date.now() + delayMs),
+            last_error_code: String(error.name || 'EMAIL_DELIVERY_ERROR').slice(0, 80)
+          }, { transaction });
+        });
+      } catch (retryError) {
+        console.error('Email outbox retry bookkeeping failed:', retryError.message);
       }
       console.error('Email notification delivery failed:', candidate.id, error.message);
       results.push({ id: candidate.id, delivered: false });
