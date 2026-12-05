@@ -167,7 +167,7 @@ describe('supplier Paystack transfer workflow', () => {
     });
 
     // Allow the transaction to lock and claim the payout before the provider call resolves.
-    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
     expect(payout.status).toBe('TRANSFER_FINALIZING');
     expect(paystack.finalizeTransfer).toHaveBeenCalledTimes(1);
 
