@@ -316,11 +316,13 @@ const reconcileRefundAsAdmin = async ({ refundId, adminUserId }) => {
       refund_id: refundId,
       admin_user_id: adminUserId,
       action: 'RECONCILE',
-      outcome: 'SUCCESS',
+      outcome: result && result.refund && result.refund.status === 'PROCESSED' && result.refund.completed_at ? 'RESOLVED' : 'PENDING',
       provider_status: result && result.refund ? result.refund.provider_status : null,
       details: result && result.ignored
-        ? 'Paystack reconciliation completed without a matching local refund.'
-        : 'Paystack status checked; local refund and ledger finalization handlers executed.'
+        ? 'Paystack reconciliation returned no matching local refund; manual investigation is required.'
+        : result && result.refund && result.refund.status === 'PROCESSED' && result.refund.completed_at
+          ? 'Paystack confirmed the refund and the matching ledger reversal was posted.'
+          : 'Paystack status was checked, but the refund is not fully resolved yet.'
     });
     return result;
   } catch (error) {
