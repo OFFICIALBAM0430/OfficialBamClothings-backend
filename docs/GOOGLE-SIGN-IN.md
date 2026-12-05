@@ -16,8 +16,8 @@ The frontend obtains the ID token using Google Identity Services and sends it to
 
 ## Verification and account linking
 
-- The backend verifies the ID token with Google's HTTPS tokeninfo endpoint.
-- It checks the token issuer, expiry, audience against `GOOGLE_CLIENT_ID`, subject, and verified email claim.
+- The backend verifies the JWT signature with Google's published RSA signing keys (JWKS), caching keys according to Google's cache headers and refreshing when a key rotates.
+- It checks the RS256 algorithm, issuer, expiry, issued-at time, audience against `GOOGLE_CLIENT_ID`, subject, and verified email claim.
 - New Google accounts are created with the CUSTOMER role and are immediately email-verified.
 - An existing account with the same verified email is linked to the Google subject. Its existing role and password are not changed.
 - Disabled or suspended accounts are rejected.
