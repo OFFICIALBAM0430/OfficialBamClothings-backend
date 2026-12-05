@@ -265,6 +265,23 @@ const handleProviderRefundEvent = async (eventData) => {
   }
 
   const status = mapProviderStatus(eventData.status);
+
+  // A processed refund is financially final locally. Delayed provider events
+  // must never move it back to a pending/failed state or alter its ledger.
+  if (refund.status === 'PROCESSED' && status !== 'PROCESSED') {
+    return { ignored: false, refund, stale: true };
+  }
+
+  // Do not let an older non-terminal event overwrite a terminal failure.
+  // A later explicit processed event is still allowed to correct the state.
+  if (refund.status === 'FAILED' && status !== 'PROCESSED' && status !== 'FAILED') {
+    return { ignored: false, refund, stale: true };
+  }
+
+  if (refund.status === 'PROCESSED' && status === 'PROCESSED' && refund.completed_at) {
+    return { ignored: false, refund, duplicate: true };
+  }
+
   await refund.update({
     // Keep the refund blocking escrow release until the matching ledger
     // reversal is committed by finalizeProcessedRefund().
