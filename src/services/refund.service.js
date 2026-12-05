@@ -55,7 +55,7 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
     const supplierTransferInProgressOrPaid = await SupplierPayout.findOne({
       where: {
         order_id: order.id,
-        status: { [Op.in]: ['TRANSFER_INITIATING', 'TRANSFER_UNKNOWN', 'TRANSFER_PENDING', 'TRANSFER_OTP_REQUIRED', 'PAID'] }
+        status: { [Op.in]: ['TRANSFER_INITIATING', 'TRANSFER_UNKNOWN', 'TRANSFER_PENDING', 'TRANSFER_OTP_REQUIRED', 'TRANSFER_FINALIZING', 'PAID'] }
       },
       transaction,
       lock: transaction.LOCK.UPDATE
