@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { Order, Payment, Refund, User } = require('../models');
+const { Order, Payment, Refund, MerchantRelease } = require('../models');
 const { refundFromEscrow } = require('./escrow-ledger.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -46,6 +46,8 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
   }, async (transaction) => {
     const order = await Order.findByPk(orderId, { transaction, lock: transaction.LOCK.UPDATE });
     if (!order) throw fail(404, 'Order not found.');
+    const releasedFunds = await MerchantRelease.findOne({ where: { order_id: order.id }, transaction, lock: transaction.LOCK.UPDATE });
+    if (releasedFunds) throw fail(409, 'This order has already moved to merchant payable. A post-release recovery workflow is required; do not issue an automatic refund.');
     const payment = await Payment.findOne({
       where: { order_id: order.id, provider: 'PAYSTACK', status: 'SUCCESS' },
       order: [['verified_at', 'DESC']],
