@@ -112,9 +112,9 @@ const deliverEmailNotificationOutbox = async ({ limit = 25, now = new Date() } =
           }, { transaction });
         });
       } catch (retryError) {
-        console.error('Email outbox retry bookkeeping failed:', retryError.message);
+        console.error('Email outbox retry bookkeeping failed:', retryError.name || 'Error');
       }
-      console.error('Email notification delivery failed:', candidate.id, error.message);
+      console.error('Email notification delivery failed:', candidate.id, error.name || 'Error');
       results.push({ id: candidate.id, delivered: false });
     }
   }
