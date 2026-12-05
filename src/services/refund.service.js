@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { User, Order, Payment, Refund, MerchantRelease, LedgerTransaction, RefundReconciliationEvent } = require('../models');
+const { User, Order, Payment, Refund, MerchantRelease, LedgerTransaction, RefundReconciliationEvent, SupplierPayout } = require('../models');
 const { refundFromEscrow, refundFromMerchantPayable } = require('./escrow-ledger.service');
 const { cancelUnsentSupplierPayoutsForRefund } = require('./supplier-payout.service');
 
@@ -52,6 +52,17 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
   }, async (transaction) => {
     const order = await Order.findByPk(orderId, { transaction, lock: transaction.LOCK.UPDATE });
     if (!order) throw fail(404, 'Order not found.');
+    const supplierTransferInProgressOrPaid = await SupplierPayout.findOne({
+      where: {
+        order_id: order.id,
+        status: { [Op.in]: ['TRANSFER_INITIATING', 'TRANSFER_UNKNOWN', 'TRANSFER_PENDING', 'TRANSFER_OTP_REQUIRED', 'PAID'] }
+      },
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (supplierTransferInProgressOrPaid) {
+      throw fail(409, 'A supplier bank transfer is already in progress or completed for this order. Refund requires manual financial review before proceeding.');
+    }
     const releasedFunds = await MerchantRelease.findOne({ where: { order_id: order.id }, transaction, lock: transaction.LOCK.UPDATE });
     const payment = await Payment.findOne({
       where: { order_id: order.id, provider: 'PAYSTACK', status: 'SUCCESS' },
