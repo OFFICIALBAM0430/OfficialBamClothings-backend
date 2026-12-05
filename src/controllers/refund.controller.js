@@ -14,10 +14,20 @@ const requestRefund = async (req, res, next) => {
     });
   } catch (error) { return next(error); }
 };
+const listOrderRefunds = async (req, res, next) => {
+  try {
+    const refunds = await service.listOrderRefunds({
+      orderId: req.validatedParams.orderId,
+      userId: req.user.id,
+      isAdmin: ['ADMIN', 'SUPER_ADMIN'].includes(req.user.role)
+    });
+    return res.status(200).json({ success: true, data: refunds });
+  } catch (error) { return next(error); }
+};
 const reconcile = async (req, res, next) => {
   try {
     const result = await service.reconcileRefund({ refundId: req.validatedParams.refundId });
     return res.status(200).json({ success: true, data: result });
   } catch (error) { return next(error); }
 };
-module.exports = { requestRefund, reconcile };
+module.exports = { requestRefund, listOrderRefunds, reconcile };
