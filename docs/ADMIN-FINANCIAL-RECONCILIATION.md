@@ -53,3 +53,13 @@ Returns a read-only aggregation for the frontend admin financial operations scre
 - Up to 20 recent refund reconciliation audit events
 
 All monetary amounts are integer minor-unit strings. The response omits supplier bank destination details, transfer codes, OTPs and raw provider payloads. The endpoint does not perform any financial action. The summary and exception sections retain their documented limitations; in particular, internal ledger releases are not bank settlement confirmations.
+
+## Financial audit trail
+
+`GET /api/v1/financial-reconciliation/admin/audit-logs`
+
+ADMIN and SUPER_ADMIN can inspect a paginated, read-only audit history. Optional filters: `page`, `limit` (maximum 100), `action`, `entity_type`, `entity_id`, `admin_user_id`, `from`, and `to`.
+
+The audit log records successful admin operations involving refunds, supplier payout requests/approvals/rejections, supplier transfer initiation/finalization/reconciliation, supplier bank destination registration/verification/revocation, and manual order delivery confirmation. Each event records the administrator, action, entity, outcome, timestamp, request IP and user-agent.
+
+Metadata is allowlisted. OTPs, account numbers, recipient codes, transfer codes, API keys, raw provider payloads and customer bank details are never included. Audit rows are append-only at the application level and the API exposes no update/delete operation. Audit writes are secondary best-effort writes; failures are logged by the server and must be monitored.
