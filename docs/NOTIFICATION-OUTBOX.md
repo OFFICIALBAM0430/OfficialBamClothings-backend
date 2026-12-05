@@ -13,10 +13,13 @@ The notification outbox makes in-app notification delivery reliable for business
 
 ## Current event coverage
 
+- `ORDER_PLACED`: order creation and stock reservation transaction.
+- `PAYMENT_SUCCESS`: verified Paystack payment and order payment-state transaction.
+- `REFUND_PROCESSED`: refund ledger reversal and order refund-state transaction.
 - `ORDER_SHIPPED`: shipment registration and order fulfilment update.
 - `ORDER_DELIVERED`: carrier webhook confirms all shipments delivered and the order delivery state is committed.
 
-Other order/payment/refund notifications should be added at their authoritative service transaction boundaries, not by calling the notification service after a state change.
+The worker currently delivers in-app notifications only. Email and push delivery are separate channels and are not claimed as implemented here.
 
 ## Migration and activation
 
