@@ -22,7 +22,10 @@ jest.mock('../services/escrow-ledger.service', () => ({
 
 const { sequelize } = require('../config/database');
 const models = require('../models');
-const { reserveSupplierPayout, releaseSupplierPayoutReservation } = require('../services/escrow-ledger.service');
+const {
+  reserveSupplierPayout,
+  releaseSupplierPayoutReservation
+} = require('../services/escrow-ledger.service');
 const service = require('../services/supplier-payout.service');
 
 const tx = { LOCK: { UPDATE: 'UPDATE' } };
@@ -58,77 +61,6 @@ beforeEach(() => {
     { supplier_id: 9, supplier_cost_minor: '12000', supplier_currency_code: 'NGN', quantity: 2 },
     { supplier_id: 10, supplier_cost_minor: '8000', supplier_currency_code: 'NGN', quantity: 1 }
   ]);
-
-  test('cancels an approved but unsent payout and returns its reservation before refund finalization', async () => {
-    const payout = {
-      id: 77,
-      amount_minor: '24000',
-      currency_code: 'NGN',
-      update: jest.fn(async (values) => Object.assign(payout, values))
-    };
-    models.SupplierPayout.findAll.mockResolvedValue([payout]);
-
-    const count = await service.cancelUnsentSupplierPayoutsForRefund(
-      { orderId: 41 },
-      { transaction: tx }
-    );
-
-    expect(releaseSupplierPayoutReservation).toHaveBeenCalledWith({
-      payoutId: '77',
-      amountMinor: 24000,
-      currencyCode: 'NGN'
-    }, { transaction: tx });
-    expect(payout.update).toHaveBeenCalledWith(expect.objectContaining({
-      status: 'CANCELLED_REFUND',
-      cancellation_reason: expect.stringContaining('before supplier bank transfer.')
-    }), { transaction: tx });
-    expect(count).toBe(1);
-  });
-
-  test('requires the parent transaction when cancelling payout reservations for a refund', async () => {
-    await expect(service.cancelUnsentSupplierPayoutsForRefund({ orderId: 41 }))
-      .rejects.toMatchObject({ statusCode: 500 });
-    expect(models.SupplierPayout.findAll).not.toHaveBeenCalled();
-  });
-
-  test('does not approve a payout while an unresolved refund exists', async () => {
-    const payout = {
-      id: 80,
-      order_id: 41,
-      supplier_id: 9,
-      amount_minor: '24000',
-      currency_code: 'NGN',
-      status: 'PENDING_APPROVAL',
-      requested_by: 3,
-      update: jest.fn()
-    };
-    models.SupplierPayout.findByPk.mockResolvedValue(payout);
-    models.Refund.findOne.mockResolvedValue({ id: 501, status: 'PROCESSING' });
-
-    await expect(service.approveSupplierPayout({
-      payoutId: 80,
-      adminUserId: 4
-    })).rejects.toMatchObject({ statusCode: 409 });
-
-    expect(reserveSupplierPayout).not.toHaveBeenCalled();
-    expect(payout.update).not.toHaveBeenCalled();
-  });
-
-  test('rejects unsafe or invalid supplier item quantities', async () => {
-    models.SupplierPayout.findOne.mockResolvedValue(null);
-    models.OrderItem.findAll.mockResolvedValue([
-      { supplier_id: 9, supplier_cost_minor: '12000', supplier_currency_code: 'NGN', quantity: 0 }
-    ]);
-
-    await expect(service.createSupplierPayoutRequest({
-      orderId: 41,
-      supplierId: 9,
-      adminUserId: 3
-    })).rejects.toMatchObject({ statusCode: 409 });
-
-    expect(models.SupplierPayout.create).not.toHaveBeenCalled();
-  });
-
 });
 
 describe('supplier payout approval workflow', () => {
@@ -218,7 +150,9 @@ describe('supplier payout approval workflow', () => {
       update: jest.fn()
     };
     models.SupplierPayout.findByPk.mockResolvedValue(payout);
-    reserveSupplierPayout.mockRejectedValue(Object.assign(new Error('Insufficient payable balance'), { statusCode: 409 }));
+    reserveSupplierPayout.mockRejectedValue(
+      Object.assign(new Error('Insufficient payable balance'), { statusCode: 409 })
+    );
 
     await expect(service.approveSupplierPayout({
       payoutId: 78,
@@ -228,7 +162,7 @@ describe('supplier payout approval workflow', () => {
     expect(payout.update).not.toHaveBeenCalled();
   });
 
-  test('requires a reason and records the rejecting administrator', async () => {
+  test('records the rejecting administrator and reason', async () => {
     const payout = {
       id: 79,
       status: 'PENDING_APPROVAL',
@@ -248,9 +182,7 @@ describe('supplier payout approval workflow', () => {
     expect(rejected.rejection_reason).toBe('Supplier invoice does not match');
   });
 
-
-
-  test('blocks a supplier payout when a previous partial or full refund was processed', async () => {
+  test('blocks a payout when a previous partial or full refund was processed', async () => {
     const payout = {
       id: 81,
       order_id: 41,
@@ -273,8 +205,30 @@ describe('supplier payout approval workflow', () => {
     expect(payout.update).not.toHaveBeenCalled();
   });
 
+  test('does not approve a payout while an unresolved refund exists', async () => {
+    const payout = {
+      id: 80,
+      order_id: 41,
+      supplier_id: 9,
+      amount_minor: '24000',
+      currency_code: 'NGN',
+      status: 'PENDING_APPROVAL',
+      requested_by: 3,
+      update: jest.fn()
+    };
+    models.SupplierPayout.findByPk.mockResolvedValue(payout);
+    models.Refund.findOne.mockResolvedValue({ id: 501, status: 'PROCESSING' });
 
-  test('cancels pending approval requests on refund without releasing a ledger reservation', async () => {
+    await expect(service.approveSupplierPayout({
+      payoutId: 80,
+      adminUserId: 4
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(reserveSupplierPayout).not.toHaveBeenCalled();
+    expect(payout.update).not.toHaveBeenCalled();
+  });
+
+  test('cancels pending approval requests without releasing a ledger reservation', async () => {
     const payout = {
       id: 82,
       status: 'PENDING_APPROVAL',
@@ -293,4 +247,51 @@ describe('supplier payout approval workflow', () => {
     expect(payout.status).toBe('CANCELLED_REFUND');
   });
 
+  test('cancels an approved but unsent payout and returns its reservation before refund finalization', async () => {
+    const payout = {
+      id: 77,
+      amount_minor: '24000',
+      currency_code: 'NGN',
+      status: 'APPROVED_AWAITING_TRANSFER',
+      update: jest.fn(async (values) => Object.assign(payout, values))
+    };
+    models.SupplierPayout.findAll.mockResolvedValue([payout]);
+
+    const count = await service.cancelUnsentSupplierPayoutsForRefund(
+      { orderId: 41 },
+      { transaction: tx }
+    );
+
+    expect(releaseSupplierPayoutReservation).toHaveBeenCalledWith({
+      payoutId: '77',
+      amountMinor: 24000,
+      currencyCode: 'NGN'
+    }, { transaction: tx });
+    expect(payout.update).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'CANCELLED_REFUND',
+      cancellation_reason: expect.stringContaining('before supplier bank transfer.')
+    }), { transaction: tx });
+    expect(count).toBe(1);
+  });
+
+  test('requires the parent transaction when cancelling payout reservations for a refund', async () => {
+    await expect(service.cancelUnsentSupplierPayoutsForRefund({ orderId: 41 }))
+      .rejects.toMatchObject({ statusCode: 500 });
+    expect(models.SupplierPayout.findAll).not.toHaveBeenCalled();
+  });
+
+  test('rejects unsafe or invalid supplier item quantities', async () => {
+    models.SupplierPayout.findOne.mockResolvedValue(null);
+    models.OrderItem.findAll.mockResolvedValue([
+      { supplier_id: 9, supplier_cost_minor: '12000', supplier_currency_code: 'NGN', quantity: 0 }
+    ]);
+
+    await expect(service.createSupplierPayoutRequest({
+      orderId: 41,
+      supplierId: 9,
+      adminUserId: 3
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(models.SupplierPayout.create).not.toHaveBeenCalled();
+  });
 });
