@@ -12,6 +12,7 @@ const {
   Refund
 } = require('../models');
 const paystack = require('./paystack-transfer.service');
+const { enqueueFinancialAudit } = require('./financial-audit-outbox.service');
 const {
   settleSupplierPayout,
   releaseSupplierPayoutReservation,
@@ -84,6 +85,8 @@ const initiateSupplierPayoutTransfer = async ({ payoutId, adminUserId }) => {
       transfer_initiated_at: new Date(),
       transfer_failure_reason: null
     }, { transaction });
+
+    await enqueueFinancialAudit({ transaction, adminUserId, action: 'SUPPLIER_TRANSFER_INITIATED', entityType: 'SUPPLIER_PAYOUT', entityId: payout.id, metadata: { previous_status: 'APPROVED_AWAITING_TRANSFER', status: 'TRANSFER_INITIATING', currency_code: payout.currency_code } });
 
     return {
       payoutId: payout.id,
@@ -178,10 +181,12 @@ const finalizeSupplierPayoutTransfer = async ({ payoutId, adminUserId, otp }) =>
       throw fail(403, 'A different administrator must finalize this transfer.');
     }
 
+    const previousStatus = lockedPayout.status;
     await lockedPayout.update({
       status: 'TRANSFER_FINALIZING',
       transfer_status: 'finalizing'
     }, { transaction });
+    await enqueueFinancialAudit({ transaction, adminUserId, action: 'SUPPLIER_TRANSFER_OTP_FINALIZATION_CLAIMED', entityType: 'SUPPLIER_PAYOUT', entityId: lockedPayout.id, metadata: { previous_status: previousStatus, status: 'TRANSFER_FINALIZING' } });
     return lockedPayout;
   });
 
@@ -270,6 +275,7 @@ const handleProviderTransferEvent = async (eventData) => {
       if (!destination) throw fail(409, 'Paystack transfer recipient does not match the registered supplier destination.');
     }
 
+    const previousStatus = payout.status;
     const providerStatus = String(eventData.status || '').toLowerCase();
     const terminal = ['PAID', 'TRANSFER_FAILED', 'TRANSFER_REVERSED'];
     if (terminal.includes(payout.status)) {
@@ -345,6 +351,7 @@ const handleProviderTransferEvent = async (eventData) => {
     } else {
       throw fail(409, 'Unrecognized Paystack transfer status. Manual reconciliation is required.');
     }
+    await enqueueFinancialAudit({ transaction, adminUserId: payout.transfer_initiated_by, action: providerStatus === 'success' ? 'SUPPLIER_TRANSFER_PAID' : providerStatus === 'failed' ? 'SUPPLIER_TRANSFER_FAILED' : providerStatus === 'reversed' ? 'SUPPLIER_TRANSFER_REVERSED' : 'SUPPLIER_TRANSFER_STATUS_UPDATED', entityType: 'SUPPLIER_PAYOUT', entityId: payout.id, outcome: ['success', 'failed', 'reversed'].includes(providerStatus) ? 'SUCCESS' : 'INFO', metadata: { previous_status: previousStatus, status: payout.status, provider_status: providerStatus } });
     return { ignored: false, payout };
   });
 };
