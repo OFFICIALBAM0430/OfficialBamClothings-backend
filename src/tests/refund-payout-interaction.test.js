@@ -156,6 +156,25 @@ describe('refund and supplier payout interaction', () => {
     expect(refundFromEscrow).not.toHaveBeenCalled();
   });
 
+
+  test('keeps a provider-confirmed refund in processing when the internal ledger reversal fails', async () => {
+    const ledgerError = Object.assign(new Error('Insufficient merchant payable balance.'), { statusCode: 409 });
+    refundFromMerchantPayable.mockRejectedValueOnce(ledgerError);
+
+    await expect(handleProviderRefundEvent({
+      refund_reference: 'OBC-RF-41-LEDGER-FAILURE',
+      amount: 25000,
+      currency: 'NGN',
+      status: 'processed',
+      id: 9010
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(refund.status).toBe('PROCESSING');
+    expect(refund.provider_status).toBe('processed');
+    expect(refund.completed_at).toBeNull();
+    expect(refundFromMerchantPayable).toHaveBeenCalledTimes(1);
+  });
+
   test('blocks new customer refund requests while supplier transfer is in progress or paid', async () => {
     SupplierPayout.findOne.mockResolvedValue({
       id: 77,
