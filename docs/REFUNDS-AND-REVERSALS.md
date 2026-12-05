@@ -27,13 +27,15 @@ The backend sends the transaction reference, amount, currency, customer note and
 Use this for an uncertain initiation or a missed webhook. It queries Paystack by the merchant refund reference. Do not manually submit a second refund when the first request's outcome is unknown.
 
 ## Ledger treatment
-Only `refund.processed` posts a balanced journal:
-- Debit `ORDER_ESCROW_{CURRENCY}`
-- Credit `PAYMENT_CLEARING_{CURRENCY}`
+Only `refund.processed` posts a balanced journal, and the source depends on whether merchant release has happened:
+- Before merchant release: debit `ORDER_ESCROW_{CURRENCY}`; credit `PAYMENT_CLEARING_{CURRENCY}`.
+- After merchant release: debit `MERCHANT_PAYABLE_{CURRENCY}`; credit `PAYMENT_CLEARING_{CURRENCY}`.
 
-The journal reference is unique per refund, so duplicate webhook delivery does not double-post. The order is marked `PARTIALLY_REFUNDED` or `REFUNDED` after the provider confirms processing.
+The journal reference is unique per refund, so duplicate webhook delivery cannot double-post the same refund. Post-release refunds first cancel eligible unsent supplier payout requests and release their internal reservations back to merchant payable. A supplier transfer already in progress or paid blocks automatic refund handling and requires manual financial review.
 
-A pending, processing or needs-attention refund does not reverse the escrow ledger. A failed refund does not reverse the ledger.
+Refund webhook state transitions lock the order before the refund row, matching the lock order used by refund requests and supplier transfers. This serializes concurrent partial refunds and finalization. A delayed pending/failed event cannot downgrade a refund after Paystack has confirmed it as processed, including the interval when the provider is processed but local ledger finalization is still pending. The signed `refund.*` event name is authoritative over a stale `data.status`.
+
+A pending, processing or needs-attention refund does not reverse the ledger. A failed refund does not reverse the ledger. The order is marked `PARTIALLY_REFUNDED` or `REFUNDED` after the provider confirms processing and the matching ledger journal commits.
 
 ## Paystack events
 The webhook handles `refund.pending`, `refund.processing`, `refund.needs-attention`, `refund.failed` and `refund.processed`. Paystack can take up to 10 business days to deliver processed funds to a customer after the refund is marked processed.
