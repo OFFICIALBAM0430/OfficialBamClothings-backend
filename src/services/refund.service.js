@@ -164,18 +164,26 @@ const finalizeProcessedRefund = async (refundId) => {
   return sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
   }, async (transaction) => {
+    // Read the immutable order reference first, then lock order before refund.
+    // Refund requests and supplier transfers use this same order-first lock order.
+    const refundSnapshot = await Refund.findByPk(refundId, { transaction });
+    if (!refundSnapshot) throw fail(404, 'Refund record not found.');
+
+    const order = await Order.findByPk(refundSnapshot.order_id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!order) throw fail(404, 'Refund order not found.');
+
     const lockedRefund = await Refund.findByPk(refundId, {
       transaction,
       lock: transaction.LOCK.UPDATE
     });
     if (!lockedRefund) throw fail(404, 'Refund record not found.');
+    if (String(lockedRefund.order_id) !== String(order.id)) {
+      throw fail(409, 'Refund order reference changed during finalization. Manual review is required.');
+    }
     if (lockedRefund.status === 'PROCESSED' && lockedRefund.completed_at) return lockedRefund;
-
-    const order = await Order.findByPk(lockedRefund.order_id, {
-      transaction,
-      lock: transaction.LOCK.UPDATE
-    });
-    if (!order) throw fail(404, 'Refund order not found.');
 
     const releasedFunds = await MerchantRelease.findOne({
       where: { order_id: order.id },
