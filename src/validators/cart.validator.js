@@ -14,7 +14,7 @@ const cartItemParamsSchema = Joi.object({
 });
 
 const checkoutPreviewSchema = Joi.object({
-  shipping_address_id: Joi.number().integer().positive().required(),
+  shipping_quote_id: Joi.string().uuid().required(),
   billing_address_id: Joi.number().integer().positive().allow(null)
 });
 
