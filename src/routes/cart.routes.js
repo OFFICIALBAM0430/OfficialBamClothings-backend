@@ -11,7 +11,7 @@ router.post('/items', validate(schemas.addCartItemSchema), controller.addItem);
 router.patch('/items/:itemId', (req, res, next) => {
   const { error, value } = schemas.cartItemParamsSchema.validate(req.params, { convert: true });
   if (error) return res.status(400).json({ success: false, message: 'Invalid cart item ID.' });
-  req.params = value;
+  req.validatedParams = value;
   return next();
 }, validate(schemas.updateCartItemSchema), controller.updateItem);
 router.delete('/items/:itemId', (req, res, next) => {
