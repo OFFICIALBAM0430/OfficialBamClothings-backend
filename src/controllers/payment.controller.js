@@ -1,6 +1,7 @@
 const service = require('../services/paystack.service');
 const refundService = require('../services/refund.service');
 const supplierTransferService = require('../services/supplier-transfer.service');
+const webhookInbox = require('../services/webhook-inbox.service');
 const initialize = async (req, res, next) => {
   try {
     const data = await service.initializePayment({ userId: req.user.id, orderId: req.body.order_id });
@@ -21,7 +22,16 @@ const webhook = async (req, res) => {
   let event;
   try { event = JSON.parse(req.body.toString('utf8')); }
   catch { return res.status(400).json({ success: false, message: 'Invalid webhook payload.' }); }
-  if (event.event && event.event.startsWith('transfer.') && event.data) {
+  if (process.env.WEBHOOK_INBOX_ENABLED === 'true') {
+    try {
+      const result = await webhookInbox.enqueueWebhookEvent({ provider: 'PAYSTACK', rawBody: req.body, event });
+      return res.status(200).json({ success: true, message: result.duplicate ? 'Webhook already received.' : 'Webhook securely received.' });
+    } catch (error) {
+      console.error('Paystack webhook inbox persistence failed:', error.name);
+      return res.status(500).json({ success: false, message: 'Webhook could not be durably recorded; provider may retry.' });
+    }
+  }
+  if (event.event && typeof event.event === 'string' && event.event.startsWith('transfer.') && event.data) {
     try {
       await supplierTransferService.handleProviderTransferEvent({
         ...event.data,
