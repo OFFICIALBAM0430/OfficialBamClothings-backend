@@ -31,9 +31,14 @@ module.exports = {
       name: 'shipping_rates_flat_rate_nonnegative'
     });
     await queryInterface.addConstraint('shipping_rates', {
-      fields: ['min_delivery_days', 'max_delivery_days'], type: 'check',
-      where: { min_delivery_days: { [Sequelize.Op.gt]: 0 }, max_delivery_days: { [Sequelize.Op.gte]: Sequelize.col('min_delivery_days') } },
-      name: 'shipping_rates_delivery_days_valid'
+      fields: ['min_delivery_days'], type: 'check',
+      where: { min_delivery_days: { [Sequelize.Op.gt]: 0 } },
+      name: 'shipping_rates_min_delivery_days_positive'
+    });
+    await queryInterface.addConstraint('shipping_rates', {
+      fields: ['max_delivery_days'], type: 'check',
+      where: { max_delivery_days: { [Sequelize.Op.gt]: 0 } },
+      name: 'shipping_rates_max_delivery_days_positive'
     });
     await queryInterface.addIndex('shipping_rates', ['zone_id', 'currency_code', 'is_active']);
     await queryInterface.createTable('shipping_quotes', {
