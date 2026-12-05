@@ -16,6 +16,7 @@ module.exports = {
       message: { type: Sequelize.STRING(1000), allowNull: false },
       data: { type: Sequelize.JSONB, allowNull: false, defaultValue: {} },
       read_at: { type: Sequelize.DATE, allowNull: true },
+      dedupe_key: { type: Sequelize.STRING(180), allowNull: true, unique: true },
       created_at: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.fn('NOW') },
       updated_at: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.fn('NOW') }
     });
