@@ -17,7 +17,9 @@ module.exports = sequelize.define('SupplierPayout', {
   approval_note: { type: DataTypes.STRING(1000), allowNull: true },
   rejection_reason: { type: DataTypes.STRING(1000), allowNull: true },
   approved_at: { type: DataTypes.DATE, allowNull: true },
-  rejected_at: { type: DataTypes.DATE, allowNull: true }
+  rejected_at: { type: DataTypes.DATE, allowNull: true },
+  cancelled_at: { type: DataTypes.DATE, allowNull: true },
+  cancellation_reason: { type: DataTypes.STRING(1000), allowNull: true }
 }, {
   tableName: 'supplier_payouts',
   timestamps: true,
