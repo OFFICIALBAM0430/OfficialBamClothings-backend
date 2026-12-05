@@ -138,7 +138,17 @@ const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, i
           where: { supplier_id: supplier.id, variant_id: line.variant.id, is_active: true },
           transaction
         });
-        if (supplierProduct) sources.push({ inventory, supplierId: supplier.id, fulfilmentSource: 'SUPPLIER' });
+        if (supplierProduct && supplierProduct.supplier_cost_minor !== null && supplierProduct.supplier_cost_minor !== undefined &&
+            supplierProduct.currency_code === quote.currency_code && Number.isSafeInteger(Number(supplierProduct.supplier_cost_minor)) &&
+            Number(supplierProduct.supplier_cost_minor) > 0) {
+          sources.push({
+            inventory,
+            supplierId: supplier.id,
+            supplierCostMinor: Number(supplierProduct.supplier_cost_minor),
+            supplierCurrencyCode: supplierProduct.currency_code,
+            fulfilmentSource: 'SUPPLIER'
+          });
+        }
       }
       sources.sort((a, b) => {
         if (a.supplierId === null && b.supplierId !== null) return -1;
@@ -170,6 +180,8 @@ const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, i
           inventory_id: source.inventory.id,
           stock_reservation_id: reservation.id,
           supplier_id: source.supplierId,
+          supplier_cost_minor: source.supplierId === null ? null : source.supplierCostMinor,
+          supplier_currency_code: source.supplierId === null ? null : source.supplierCurrencyCode,
           product_name_snapshot: line.product.name,
           sku_snapshot: line.variant.sku,
           size_snapshot: line.variant.size,
