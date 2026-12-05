@@ -8,6 +8,8 @@ module.exports = sequelize.define('OrderItem', {
   inventory_id: { type: DataTypes.BIGINT, allowNull: false },
   stock_reservation_id: { type: DataTypes.BIGINT, allowNull: false },
   supplier_id: { type: DataTypes.BIGINT, allowNull: true },
+  supplier_cost_minor: { type: DataTypes.BIGINT, allowNull: true },
+  supplier_currency_code: { type: DataTypes.STRING(3), allowNull: true },
   product_name_snapshot: { type: DataTypes.STRING(200), allowNull: false },
   sku_snapshot: { type: DataTypes.STRING(100), allowNull: false },
   size_snapshot: { type: DataTypes.STRING(50), allowNull: true },
