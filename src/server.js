@@ -1,6 +1,7 @@
 require('dotenv').config();
 const app = require('./app');
 const { connectDatabase } = require('./config/database');
+const { startOrderExpiryJob } = require('./jobs/expire-orders.job');
 const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
@@ -10,6 +11,7 @@ const startServer = async () => {
         `OfficialBamClothings API running on port ${PORT}`
       );
     });
+    startOrderExpiryJob();
     process.on('unhandledRejection', (error) => {
       console.error('Unhandled Rejection:', error);
       server.close(() => {
