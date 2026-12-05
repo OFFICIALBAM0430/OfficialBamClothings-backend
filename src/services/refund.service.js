@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { Order, Payment, Refund, MerchantRelease } = require('../models');
+const { Order, Payment, Refund, MerchantRelease, LedgerTransaction, RefundReconciliationEvent } = require('../models');
 const { refundFromEscrow, refundFromMerchantPayable } = require('./escrow-ledger.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -255,4 +255,89 @@ const reconcileRefund = async ({ refundId }) => {
   });
 };
 
-module.exports = { requestRefund, handleProviderRefundEvent, reconcileRefund, listOrderRefunds };
+
+const listAdminRefundExceptions = async ({ limit = 25, offset = 0 } = {}) => {
+  const { count, rows } = await Refund.findAndCountAll({
+    where: { status: { [Op.in]: activeStatuses } },
+    include: [
+      { model: Order, as: 'order', attributes: ['id', 'order_number', 'payment_status', 'order_status'] },
+      { model: Payment, as: 'payment', attributes: ['id', 'provider_reference', 'status'] }
+    ],
+    order: [['updated_at', 'ASC']],
+    limit,
+    offset,
+    distinct: true
+  });
+
+  const data = await Promise.all(rows.map(async (refund) => {
+    const journal = await LedgerTransaction.findOne({
+      where: {
+        reference_type: { [Op.in]: ['ORDER_REFUND', 'POST_RELEASE_REFUND'] },
+        reference_id: String(refund.id)
+      },
+      attributes: ['id', 'reference_type', 'status', 'created_at']
+    });
+    const providerProcessed = String(refund.provider_status || '').toLowerCase() === 'processed';
+    const exceptionType = journal
+      ? 'REFUND_FINALIZATION_PENDING'
+      : providerProcessed
+        ? 'LEDGER_REVERSAL_PENDING'
+        : 'PROVIDER_RECONCILIATION_REQUIRED';
+    return {
+      id: refund.id,
+      order: refund.order,
+      payment: refund.payment,
+      amount_minor: refund.amount_minor,
+      currency_code: refund.currency_code,
+      reason: refund.reason,
+      status: refund.status,
+      provider_reference: refund.provider_reference,
+      provider_refund_id: refund.provider_refund_id,
+      provider_status: refund.provider_status,
+      exception_type: exceptionType,
+      ledger_journal: journal,
+      updated_at: refund.updated_at
+    };
+  }));
+
+  return { total: count, limit, offset, data };
+};
+
+const reconcileRefundAsAdmin = async ({ refundId, adminUserId }) => {
+  try {
+    const result = await reconcileRefund({ refundId });
+    await RefundReconciliationEvent.create({
+      refund_id: refundId,
+      admin_user_id: adminUserId,
+      action: 'RECONCILE',
+      outcome: 'SUCCESS',
+      provider_status: result && result.refund ? result.refund.provider_status : null,
+      details: result && result.ignored
+        ? 'Paystack reconciliation completed without a matching local refund.'
+        : 'Paystack status checked; local refund and ledger finalization handlers executed.'
+    });
+    return result;
+  } catch (error) {
+    const refund = await Refund.findByPk(refundId);
+    await RefundReconciliationEvent.create({
+      refund_id: refundId,
+      admin_user_id: adminUserId,
+      action: 'RECONCILE',
+      outcome: 'FAILED',
+      provider_status: refund ? refund.provider_status : null,
+      details: String(error.message || 'Reconciliation failed').slice(0, 2000)
+    });
+    throw error;
+  }
+};
+
+const listRefundReconciliationEvents = async ({ refundId, limit = 20 }) => {
+  return RefundReconciliationEvent.findAll({
+    where: { refund_id: refundId },
+    attributes: ['id', 'refund_id', 'admin_user_id', 'action', 'outcome', 'provider_status', 'details', 'created_at'],
+    order: [['created_at', 'DESC']],
+    limit
+  });
+};
+
+module.exports = { requestRefund, handleProviderRefundEvent, reconcileRefund, listOrderRefunds, listAdminRefundExceptions, reconcileRefundAsAdmin, listRefundReconciliationEvents };
