@@ -1,8 +1,8 @@
 'use strict';
 
-jest.mock('../config/database', () => ({ sequelize: { transaction: jest.fn() } }));
+jest.mock('../config/database', () => ({ sequelize: { transaction: jest.fn(), fn: jest.fn((...args) => args), col: jest.fn((value) => value) } }));
 jest.mock('../models', () => ({
-  FinancialAuditOutbox: { create: jest.fn(), findAll: jest.fn(), findByPk: jest.fn() },
+  FinancialAuditOutbox: { create: jest.fn(), findAll: jest.fn(), findOne: jest.fn(), findByPk: jest.fn() },
   FinancialAuditLog: { create: jest.fn() }
 }));
 jest.mock('../services/financial-audit.service', () => ({
@@ -11,7 +11,7 @@ jest.mock('../services/financial-audit.service', () => ({
 
 const { sequelize } = require('../config/database');
 const { FinancialAuditOutbox, FinancialAuditLog } = require('../models');
-const { enqueueFinancialAudit, deliverFinancialAuditOutbox } = require('../services/financial-audit-outbox.service');
+const { enqueueFinancialAudit, deliverFinancialAuditOutbox, getFinancialAuditOutboxHealth } = require('../services/financial-audit-outbox.service');
 
 describe('financial audit outbox', () => {
   beforeEach(() => jest.clearAllMocks());
