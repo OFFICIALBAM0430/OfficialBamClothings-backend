@@ -8,6 +8,7 @@ const {
   Supplier, SupplierProduct, StockReservation, Order, OrderItem, ShippingQuote
 } = require('../models');
 const { getActiveQuote } = require('./shipping.service');
+const { enqueueNotification } = require('./notification-outbox.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const safeMinor = (value, label) => {
@@ -205,6 +206,15 @@ const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, i
     const savedOrder = await Order.findByPk(order.id, {
       include: [{ model: OrderItem, as: 'items' }],
       transaction
+    });
+    await enqueueNotification({
+      transaction,
+      userId,
+      type: 'ORDER_PLACED',
+      title: 'Your order has been placed',
+      message: `Order ${order.order_number} has been created and is awaiting payment.`,
+      data: { order_id: String(order.id), order_number: order.order_number },
+      dedupeKey: `order-placed:${order.id}`
     });
     return { order: savedOrder, alreadyCreated: false };
   });
