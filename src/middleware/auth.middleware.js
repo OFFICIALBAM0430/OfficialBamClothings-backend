@@ -17,7 +17,10 @@ const authenticate = async (req, res, next) => {
       throw new Error('JWT_SECRET is not configured');
     }
 
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    const payload = jwt.verify(token, process.env.JWT_SECRET, {
+      issuer: 'officialbamclothings-api',
+      audience: 'officialbamclothings-client'
+    });
     const user = await User.findByPk(payload.sub, {
       attributes: ['id', 'role_id', 'first_name', 'last_name', 'email', 'status', 'email_verified_at'],
       include: [{ model: Role, as: 'role', attributes: ['name'] }]
