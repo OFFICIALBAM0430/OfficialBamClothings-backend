@@ -42,6 +42,13 @@ const refresh = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
+const logoutAll = async (req, res, next) => {
+  try {
+    await authService.logoutAll(req.user.id);
+    return res.status(200).json({ success: true, message: 'All active sessions have been revoked. Sign in again on each device.' });
+  } catch (error) { return next(error); }
+};
+
 const logout = async (req, res, next) => {
   try {
     await authService.logout(req.user.sessionId, req.user.id);
@@ -49,4 +56,4 @@ const logout = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { register, verifyEmail, resendVerification, login, refresh, logout };
+module.exports = { register, verifyEmail, resendVerification, login, refresh, logout, logoutAll };
