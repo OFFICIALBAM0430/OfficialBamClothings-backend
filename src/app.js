@@ -5,6 +5,8 @@ const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
 const healthRoutes = require('./routes/health.routes');
 const authRoutes = require('./routes/auth.routes');
+const supplierRoutes = require('./routes/supplier.routes');
+const inventoryRoutes = require('./routes/inventory.routes');
 const app = express();
 app.use(helmet());
 app.use(cors({
@@ -35,6 +37,8 @@ app.get('/', (req, res) => {
 });
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/suppliers', supplierRoutes);
+app.use('/api/v1/inventory', inventoryRoutes);
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 500;
