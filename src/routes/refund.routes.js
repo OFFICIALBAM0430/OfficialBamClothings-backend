@@ -11,6 +11,7 @@ const validateParams = (schema) => (req, res, next) => {
   req.validatedParams = value;
   return next();
 };
+router.get('/orders/:orderId', authenticate, validateParams(schemas.orderParams), controller.listOrderRefunds);
 router.post('/admin/orders/:orderId/refunds', ...adminOnly, validateParams(schemas.orderParams), validate(schemas.requestSchema), controller.requestRefund);
 router.post('/admin/refunds/:refundId/reconcile', ...adminOnly, validateParams(schemas.refundParams), controller.reconcile);
 module.exports = router;
