@@ -25,6 +25,7 @@ const LedgerEntry = require('./ledgerEntry');
 const ShippingZone = require('./shippingZone');
 const ShippingRate = require('./shippingRate');
 const ShippingQuote = require('./shippingQuote');
+const MerchantRelease = require('./merchantRelease');
 
 // Identity relationships
 Role.hasMany(User, { foreignKey: 'role_id', as: 'users' });
@@ -102,6 +103,8 @@ OrderItem.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
 Order.hasMany(Payment, { foreignKey: 'order_id', as: 'payments' });
 Payment.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
 Order.hasMany(Refund, { foreignKey: 'order_id', as: 'refunds' });
+Order.hasOne(MerchantRelease, { foreignKey: 'order_id', as: 'merchantRelease' });
+MerchantRelease.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
 Refund.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
 Payment.hasMany(Refund, { foreignKey: 'payment_id', as: 'refunds' });
 Refund.belongsTo(Payment, { foreignKey: 'payment_id', as: 'payment' });
@@ -147,5 +150,6 @@ module.exports = {
   LedgerEntry,
   ShippingZone,
   ShippingRate,
-  ShippingQuote
+  ShippingQuote,
+  MerchantRelease
 };
