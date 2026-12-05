@@ -1,4 +1,5 @@
 const authService = require('../services/auth.service');
+const googleAuthService = require('../services/google-auth.service');
 
 const register = async (req, res, next) => {
   try {
@@ -35,6 +36,13 @@ const login = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
+const googleSignIn = async (req, res, next) => {
+  try {
+    const result = await googleAuthService.signInWithGoogle(req.body.id_token);
+    return res.status(200).json({ success: true, message: 'Google sign-in successful.', data: result });
+  } catch (error) { return next(error); }
+};
+
 const refresh = async (req, res, next) => {
   try {
     const result = await authService.refresh(req.body.refresh_token);
@@ -56,4 +64,4 @@ const logout = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { register, verifyEmail, resendVerification, login, refresh, logout, logoutAll };
+module.exports = { register, verifyEmail, resendVerification, login, googleSignIn, refresh, logout, logoutAll };
