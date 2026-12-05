@@ -2,7 +2,7 @@
 
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { EmailNotificationOutbox, User } = require('../models');
+const { EmailNotificationOutbox, User, NotificationPreference } = require('../models');
 const { sendTransactionalEmail, escapeHtml } = require('../config/email');
 
 const EMAIL_EVENT_TYPES = new Set([
@@ -11,6 +11,10 @@ const EMAIL_EVENT_TYPES = new Set([
   'SHIPMENT_OUT_FOR_DELIVERY', 'SHIPMENT_EXCEPTION', 'ORDER_DELIVERED'
 ]);
 const PROCESSING_LEASE_MS = 2 * 60 * 1000;
+const OPTIONAL_SHIPPING_EMAIL_TYPES = new Set([
+  'ORDER_SHIPPED', 'SHIPMENT_IN_TRANSIT', 'SHIPMENT_OUT_FOR_DELIVERY',
+  'SHIPMENT_EXCEPTION', 'ORDER_DELIVERED'
+]);
 
 const enqueueEmailNotification = async ({ transaction, userId, type, title, message, data = {}, dedupeKey }) => {
   if (!EMAIL_EVENT_TYPES.has(type)) return null;
@@ -53,6 +57,15 @@ const deliverEmailNotificationOutbox = async ({ limit = 25, now = new Date() } =
         if (!user || !user.email || !user.email_verified_at) {
           await row.update({ status: 'SKIPPED', attempts: row.attempts + 1 }, { transaction });
           return { skipped: true };
+        }
+        if (OPTIONAL_SHIPPING_EMAIL_TYPES.has(row.type)) {
+          const preferences = await NotificationPreference.findOne({
+            where: { user_id: user.id }, transaction
+          });
+          if (preferences && preferences.email_shipping_updates === false) {
+            await row.update({ status: 'SKIPPED', attempts: row.attempts + 1 }, { transaction });
+            return { skipped: true, preference: 'email_shipping_updates' };
+          }
         }
         await row.update({
           status: 'PROCESSING',
