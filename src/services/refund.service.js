@@ -235,6 +235,34 @@ const finalizeProcessedRefund = async (refundId) => {
   });
 };
 
+const retryPendingRefundFinalizations = async ({ limit = 25 } = {}) => {
+  const candidates = await Refund.findAll({
+    attributes: ['id'],
+    where: {
+      status: 'PROCESSING',
+      provider_status: 'processed'
+    },
+    order: [['updated_at', 'ASC']],
+    limit: Math.min(Math.max(Number(limit) || 25, 1), 100)
+  });
+
+  const summary = { examined: candidates.length, finalized: 0, failed: 0 };
+  for (const candidate of candidates) {
+    try {
+      const finalized = await finalizeProcessedRefund(candidate.id);
+      if (finalized && finalized.status === 'PROCESSED' && finalized.completed_at) {
+        summary.finalized += 1;
+      } else {
+        summary.failed += 1;
+      }
+    } catch (error) {
+      summary.failed += 1;
+      console.error(`Refund finalization retry failed for refund ${candidate.id}:`, error.message);
+    }
+  }
+  return summary;
+};
+
 const handleProviderRefundEvent = async (eventData) => {
   const reference = eventData.refund_reference || eventData.reference;
   const transactionReference = eventData.transaction_reference;
@@ -535,4 +563,4 @@ const listRefundReconciliationEvents = async ({ refundId, limit = 20 }) => {
   });
 };
 
-module.exports = { requestRefund, handleProviderRefundEvent, reconcileRefund, listOrderRefunds, listAdminRefundExceptions, reconcileRefundAsAdmin, retryRefundWithCustomerDetails, listRefundReconciliationEvents };
+module.exports = { requestRefund, handleProviderRefundEvent, reconcileRefund, retryPendingRefundFinalizations, listOrderRefunds, listAdminRefundExceptions, reconcileRefundAsAdmin, retryRefundWithCustomerDetails, listRefundReconciliationEvents };
