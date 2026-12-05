@@ -13,6 +13,8 @@ jest.mock('../models', () => ({
   Refund: { findOne: jest.fn() }
 }));
 
+jest.mock('../services/financial-audit-outbox.service', () => ({ enqueueFinancialAudit: jest.fn().mockResolvedValue({ id: 'audit-event' }) }));
+
 jest.mock('../services/paystack-transfer.service', () => ({
   initiateTransfer: jest.fn(),
   finalizeTransfer: jest.fn(),
@@ -28,6 +30,7 @@ jest.mock('../services/escrow-ledger.service', () => ({
 const { sequelize } = require('../config/database');
 const models = require('../models');
 const paystack = require('../services/paystack-transfer.service');
+const { enqueueFinancialAudit } = require('../services/financial-audit-outbox.service');
 const ledger = require('../services/escrow-ledger.service');
 const service = require('../services/supplier-transfer.service');
 
@@ -120,6 +123,7 @@ describe('supplier Paystack transfer workflow', () => {
     });
 
     expect(paystack.initiateTransfer).toHaveBeenCalledTimes(1);
+    expect(enqueueFinancialAudit).toHaveBeenCalledWith(expect.objectContaining({ transaction, adminUserId: 4, action: 'SUPPLIER_TRANSFER_INITIATED' }));
     const request = paystack.initiateTransfer.mock.calls[0][0];
     expect(request).toMatchObject({
       amountMinor: 25000,
@@ -236,6 +240,7 @@ describe('supplier Paystack transfer workflow', () => {
       currencyCode: 'NGN'
     }, { transaction });
     expect(payout.status).toBe('PAID');
+    expect(enqueueFinancialAudit).toHaveBeenCalledWith(expect.objectContaining({ transaction, adminUserId: 4, action: 'SUPPLIER_TRANSFER_PAID' }));
   });
 
   test('does not post the settlement journal twice for a duplicate success event', async () => {
