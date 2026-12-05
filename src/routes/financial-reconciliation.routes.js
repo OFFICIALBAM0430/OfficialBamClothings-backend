@@ -9,5 +9,6 @@ const adminOnly = [authenticate, authorize('ADMIN', 'SUPER_ADMIN')];
 
 router.get('/admin/summary', ...adminOnly, controller.summary);
 router.get('/admin/ledger-transactions', ...adminOnly, controller.transactions);
+router.get('/admin/exceptions', ...adminOnly, controller.exceptions);
 
 module.exports = router;
