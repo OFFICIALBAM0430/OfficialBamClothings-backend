@@ -152,4 +152,16 @@ const releaseEscrowToMerchant = ({ releaseId, amountMinor, currencyCode }, optio
   }, { requiredBalances: [{ accountCode: `ORDER_ESCROW_${currencyCode}`, minimumMinor: Number(amountMinor) }], ...options });
 };
 
-module.exports = { postJournal, postPaymentToEscrow, refundFromEscrow, releaseEscrowToMerchant };
+const refundFromMerchantPayable = ({ refundId, amountMinor, currencyCode }) => {
+  return postJournal({
+    referenceType: 'POST_RELEASE_REFUND',
+    referenceId: refundId,
+    description: `Post-release refund ${refundId} recovered from merchant payable.`,
+    currencyCode,
+    entries: [
+      { accountCode: `MERCHANT_PAYABLE_${currencyCode}`, accountName: 'Merchant payable', accountType: 'LIABILITY', entryType: 'DEBIT', amountMinor },
+      { accountCode: `PAYMENT_CLEARING_${currencyCode}`, accountName: 'Payment provider clearing', accountType: 'ASSET', entryType: 'CREDIT', amountMinor }
+    ]
+  }, { requiredBalances: [{ accountCode: `MERCHANT_PAYABLE_${currencyCode}`, minimumMinor: Number(amountMinor) }] });
+};
+module.exports = { postJournal, postPaymentToEscrow, refundFromEscrow, refundFromMerchantPayable, releaseEscrowToMerchant };
