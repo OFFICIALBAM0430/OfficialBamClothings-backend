@@ -1,0 +1,53 @@
+name: Repair dependency vulnerabilities
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/repair-dependency-vulnerabilities.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Apply non-breaking npm security fixes
+        run: npm audit fix --package-lock-only
+
+      - name: Install exact locked dependencies
+        run: npm ci
+
+      - name: Produce detailed audit report
+        run: |
+          npm audit --json > npm-audit-report.json || true
+          node -e "const r=require('./npm-audit-report.json'); const v=r.vulnerabilities||{}; for (const [name,item] of Object.entries(v)) console.log(JSON.stringify({name,severity:item.severity,isDirect:item.isDirect,range:item.range,fixAvailable:item.fixAvailable,via:item.via.map(x=>typeof x==='string'?x:{name:x.name,title:x.title,range:x.range,url:x.url})})); console.log('Totals:', JSON.stringify(r.metadata?.vulnerabilities||{}));"
+
+      - name: Require no moderate-or-higher vulnerabilities
+        run: npm audit --audit-level=moderate
+
+      - name: Run backend tests
+        run: npm test -- --ci
+
+      - name: Commit the repaired lockfile
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "No package-lock changes were required."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "fix: update vulnerable npm dependencies"
+          git push
