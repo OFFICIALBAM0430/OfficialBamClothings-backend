@@ -224,6 +224,7 @@ describe('supplier Paystack transfer workflow', () => {
   test('posts the settlement journal only after a matching success event', async () => {
     payout.status = 'TRANSFER_PENDING';
     payout.transfer_reference = 'obcsp-71-0123456789abcdef0123';
+    payout.transfer_initiated_by = 4;
     await service.handleProviderTransferEvent({
       reference: payout.transfer_reference,
       amount: 25000,
