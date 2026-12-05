@@ -17,6 +17,8 @@ This journal is an **internal accounting event only**. It is not a Paystack tran
 ## Refund and supplier policy
 Refund requests are processed through Paystack subject to provider rules and available balance. Refunds after internal release are supported through a separate double-entry journal: debit `MERCHANT_PAYABLE_<CURRENCY>` and credit `PAYMENT_CLEARING_<CURRENCY>`. The journal is idempotent and only posts when the merchant-payable ledger has sufficient balance. If that balance is insufficient (for example, if funds have already been paid out through a future payout process), the ledger reversal is rejected and the refund remains pending reconciliation; an administrator must resolve the funding/recovery shortfall before the refund can be marked complete. This does not initiate or guarantee a Paystack refund by itself.
 
+Administrators can inspect unresolved refund exceptions at `GET /api/v1/refunds/admin/refunds/exceptions` and retry a provider reconciliation at `POST /api/v1/refunds/admin/refunds/:refundId/reconcile`. A retry queries Paystack; it does not submit a second refund. Each admin retry attempt and outcome is recorded in `refund_reconciliation_events` for audit.
+
 Suppliers are fulfilment/inventory providers, not customer-payment beneficiaries. Supplier payments are separate business expenses and are not initiated by this release worker.
 
 ## Return policy
