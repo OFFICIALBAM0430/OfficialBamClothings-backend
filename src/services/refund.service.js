@@ -171,6 +171,10 @@ const handleProviderRefundEvent = async (eventData) => {
     }
   }
   if (!refund) return { ignored: true };
+  if (Number(eventData.amount) !== Number(refund.amount_minor) ||
+      String(eventData.currency || '').toUpperCase() !== refund.currency_code) {
+    throw fail(409, 'Paystack refund webhook amount or currency does not match the stored refund.');
+  }
 
   const status = mapProviderStatus(eventData.status);
   await refund.update({
@@ -181,8 +185,20 @@ const handleProviderRefundEvent = async (eventData) => {
   if (status === 'PROCESSED') await finalizeProcessedRefund(refund.id);
   if (status === 'FAILED') {
     const order = await Order.findByPk(refund.order_id);
-    if (order && order.payment_status === 'REFUND_PENDING') {
-      await order.update({ payment_status: 'PAID', order_status: 'CONFIRMED' });
+    if (order) {
+      const [processedRows, pendingRows] = await Promise.all([
+        Refund.findAll({ where: { payment_id: refund.payment_id, status: 'PROCESSED' } }),
+        Refund.findAll({ where: { payment_id: refund.payment_id, status: { [Op.in]: activeStatuses } } })
+      ]);
+      const processedAmount = processedRows.reduce((sum, row) => sum + Number(row.amount_minor), 0);
+      const payment = await Payment.findByPk(refund.payment_id);
+      const fullyRefunded = payment && processedAmount >= Number(payment.amount_minor);
+      const hasPending = pendingRows.length > 0;
+      const nextStatus = fullyRefunded ? 'REFUNDED' : hasPending ? 'REFUND_PENDING' : processedAmount > 0 ? 'PARTIALLY_REFUNDED' : 'PAID';
+      await order.update({
+        payment_status: nextStatus,
+        order_status: fullyRefunded ? 'REFUNDED' : processedAmount > 0 ? 'PARTIALLY_REFUNDED' : 'CONFIRMED'
+      });
     }
   } else if (['PENDING', 'PROCESSING', 'NEEDS_ATTENTION'].includes(status)) {
     const order = await Order.findByPk(refund.order_id);
