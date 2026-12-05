@@ -31,7 +31,7 @@ const paystackRequest = async (path, options = {}) => {
 };
 
 const mapProviderStatus = (status) => {
-  const normalized = String(status || '').toLowerCase();
+  const normalized = String(status || '').toLowerCase().replace(/_/g, '-');
   if (normalized === 'processed') return 'PROCESSED';
   if (normalized === 'failed') return 'FAILED';
   if (normalized === 'needs-attention') return 'NEEDS_ATTENTION';
