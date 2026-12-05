@@ -77,7 +77,7 @@ describe('Brevo email notification outbox', () => {
   test('does not send email to an unverified address', async () => {
     const transaction = { LOCK: { UPDATE: 'UPDATE' } };
     const row = {
-      id: 'email-2', status: 'PENDING', next_attempt_at: new Date(0),
+      id: 'email-2', status: 'PENDING', attempts: 0, next_attempt_at: new Date(0),
       user_id: 2, update: jest.fn().mockResolvedValue(undefined)
     };
     EmailNotificationOutbox.findAll.mockResolvedValue([{ id: 'email-2' }]);
@@ -87,7 +87,7 @@ describe('Brevo email notification outbox', () => {
 
     const result = await service.deliverEmailNotificationOutbox({ now: new Date() });
     expect(sendTransactionalEmail).not.toHaveBeenCalled();
-    expect(row.update).toHaveBeenCalledWith({ status: 'SKIPPED', attempts: NaN }, { transaction });
+    expect(row.update).toHaveBeenCalledWith({ status: 'SKIPPED', attempts: 1 }, { transaction });
     expect(result.results[0].skipped).toBe(true);
   });
 });
