@@ -26,6 +26,11 @@ const initiateSupplierPayoutTransfer = async ({ payoutId, adminUserId }) => {
   const setup = await sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
   }, async (transaction) => {
+    const payoutSnapshot = await SupplierPayout.findByPk(payoutId, { transaction });
+    if (!payoutSnapshot) throw fail(404, 'Supplier payout not found.');
+    // Lock the order before the payout, matching the refund workflow's lock order.
+    // This avoids payout/order lock inversion during concurrent refund and transfer requests.
+    const order = await Order.findByPk(payoutSnapshot.order_id, { transaction, lock: transaction.LOCK.UPDATE });
     const payout = await SupplierPayout.findByPk(payoutId, {
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -51,7 +56,6 @@ const initiateSupplierPayoutTransfer = async ({ payoutId, adminUserId }) => {
     });
     if (!destination) throw fail(409, 'An active verified supplier bank destination is required.');
 
-    const order = await Order.findByPk(payout.order_id, { transaction, lock: transaction.LOCK.UPDATE });
     const release = await MerchantRelease.findOne({
       where: { order_id: payout.order_id, status: 'RELEASED_TO_PAYABLE' },
       transaction,
