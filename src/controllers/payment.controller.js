@@ -1,5 +1,6 @@
 const service = require('../services/paystack.service');
 const refundService = require('../services/refund.service');
+const supplierTransferService = require('../services/supplier-transfer.service');
 const initialize = async (req, res, next) => {
   try {
     const data = await service.initializePayment({ userId: req.user.id, orderId: req.body.order_id });
@@ -20,6 +21,17 @@ const webhook = async (req, res) => {
   let event;
   try { event = JSON.parse(req.body.toString('utf8')); }
   catch { return res.status(400).json({ success: false, message: 'Invalid webhook payload.' }); }
+  if (event.event && event.event.startsWith('transfer.') && event.data) {
+    try {
+      await supplierTransferService.handleProviderTransferEvent({
+        ...event.data,
+        status: event.data.status || event.event.slice('transfer.'.length)
+      });
+    } catch (error) {
+      console.error('Paystack supplier transfer webhook processing failed:', error.message);
+      return res.status(500).json({ success: false, message: 'Supplier transfer webhook processing failed; provider may retry.' });
+    }
+  }
   if (event.event && event.event.startsWith('refund.') && event.data) {
     try {
       const eventStatus = event.event.slice('refund.'.length).replace(/-/g, '_').toUpperCase();
