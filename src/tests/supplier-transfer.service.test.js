@@ -81,14 +81,14 @@ beforeEach(() => {
   });
   models.MerchantRelease.findOne.mockResolvedValue({ status: 'RELEASED_TO_PAYABLE' });
   models.Refund.findOne.mockResolvedValue(null);
-  paystack.initiateTransfer.mockResolvedValue({
-    reference: 'obcsp-71-0123456789abcdef0123',
+  paystack.initiateTransfer.mockImplementation(async ({ reference }) => ({
+    reference,
     amount: 25000,
     currency: 'NGN',
     status: 'pending',
     transfer_code: 'TRF_12345',
     id: 900
-  });
+  }));
 });
 
 describe('supplier Paystack transfer workflow', () => {
