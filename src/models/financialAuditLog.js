@@ -17,5 +17,11 @@ module.exports = sequelize.define('FinancialAuditLog', {
   tableName: 'financial_audit_logs',
   timestamps: true,
   underscored: true,
-  updatedAt: false
+  updatedAt: false,
+  hooks: {
+    beforeUpdate() { throw new Error('Financial audit records are immutable.'); },
+    beforeDestroy() { throw new Error('Financial audit records cannot be deleted.'); },
+    beforeBulkUpdate() { throw new Error('Financial audit records are immutable.'); },
+    beforeBulkDestroy() { throw new Error('Financial audit records cannot be deleted.'); }
+  }
 });
