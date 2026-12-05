@@ -138,6 +138,9 @@ describe('supplier payout approval workflow', () => {
     }, { transaction: tx });
     expect(approved.status).toBe('APPROVED_AWAITING_TRANSFER');
     expect(approved.approved_by).toBe(4);
+    expect(models.Order.findByPk.mock.invocationCallOrder[0]).toBeLessThan(
+      models.SupplierPayout.findByPk.mock.invocationCallOrder[1]
+    );
   });
 
   test('blocks payout approval if supplier has no independently verified bank destination', async () => {
