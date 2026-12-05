@@ -5,6 +5,7 @@ const { Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { User, Order, Payment } = require('../models');
 const { postPaymentToEscrow } = require('./escrow-ledger.service');
+const { enqueueNotification } = require('./notification-outbox.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const apiRequest = async (path, options = {}) => {
@@ -212,21 +213,17 @@ const verifyAndRecordPayment = async ({ reference, userId = null }) => {
         ? lockedOrder.order_status
         : expired ? 'PAYMENT_REVIEW' : 'CONFIRMED'
     }, { transaction });
-    return { payment: lockedPayment, order: lockedOrder, expired };
-  });
-
-  try {
-    await createNotification({
-      userId: committed.order.user_id,
+    await enqueueNotification({
+      transaction,
+      userId: lockedOrder.user_id,
       type: 'PAYMENT_SUCCESS',
       title: 'Payment confirmed',
-      message: `Payment for order ${committed.order.order_number} was successful.`,
-      data: { order_id: String(committed.order.id), order_number: committed.order.order_number },
-      dedupeKey: `payment-success:${payment.id}`
+      message: `Payment for order ${lockedOrder.order_number} was successful.`,
+      data: { order_id: String(lockedOrder.id), order_number: lockedOrder.order_number },
+      dedupeKey: `payment-success:${lockedPayment.id}`
     });
-  } catch (error) {
-    console.error('Payment notification could not be created:', error.message);
-  }
+    return { payment: lockedPayment, order: lockedOrder, expired };
+  });
 
   return {
     paid: true,
