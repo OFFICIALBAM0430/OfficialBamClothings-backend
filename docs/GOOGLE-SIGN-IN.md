@@ -18,8 +18,9 @@ The frontend obtains the ID token using Google Identity Services and sends it to
 
 - The backend verifies the JWT signature with Google's published RSA signing keys (JWKS), caching keys according to Google's cache headers and refreshing when a key rotates.
 - It checks the RS256 algorithm, issuer, expiry, issued-at time, audience against `GOOGLE_CLIENT_ID`, subject, and verified email claim.
+- Google sign-in is restricted to CUSTOMER accounts; ADMIN and SUPER_ADMIN accounts cannot use this public OAuth endpoint.
 - New Google accounts are created with the CUSTOMER role and are immediately email-verified.
-- An existing account with the same verified email is linked to the Google subject. Its existing role and password are not changed.
+- An existing CUSTOMER account with the same verified email is linked to the Google subject. Its password is not changed.
 - Disabled or suspended accounts are rejected.
 - The normal access/refresh session system is used, so refresh rotation, logout, and token revocation remain consistent.
 - Google-only users have a null password hash; password login will not authenticate them until they explicitly set a password through a future account-security flow.
