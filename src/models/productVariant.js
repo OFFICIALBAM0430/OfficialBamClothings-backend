@@ -20,6 +20,23 @@ const ProductVariant = sequelize.define('ProductVariant', {
     allowNull: true,
     unique: true
   },
+  price_minor: {
+    type: DataTypes.BIGINT,
+    allowNull: false,
+    defaultValue: 0,
+    validate: { min: 0 }
+  },
+  compare_at_price_minor: {
+    type: DataTypes.BIGINT,
+    allowNull: true,
+    validate: { min: 0 }
+  },
+  currency_code: {
+    type: DataTypes.STRING(3),
+    allowNull: false,
+    defaultValue: 'NGN',
+    validate: { is: /^[A-Z]{3}$/ }
+  },
   size: {
     type: DataTypes.STRING(50),
     allowNull: true
