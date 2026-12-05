@@ -110,7 +110,7 @@ const handleTrackingWebhook = async (event) => {
         ...(tracking.id ? [{ provider_tracking_id: tracking.id }] : []),
         ...(tracking.tracking_number ? [{
           tracking_number: tracking.tracking_number,
-          ...(tracking.slug ? { carrier_slug: tracking.slug } : {})
+          ...(tracking.slug ? { [Op.or]: [{ carrier_slug: tracking.slug }, { carrier_slug: 'unrecognized' }] } : {})
         }] : [])
       ]
     }
