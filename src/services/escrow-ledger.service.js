@@ -22,6 +22,7 @@ const ensureSystemAccount = async ({ code, name, type, currency }, transaction) 
     },
     transaction
   });
+  await LedgerAccount.findByPk(account.id, { transaction, lock: transaction.LOCK.UPDATE });
   if (account.currency_code !== currency || account.account_type !== type) {
     throw fail(409, `Ledger account configuration mismatch for ${code}.`);
   }
