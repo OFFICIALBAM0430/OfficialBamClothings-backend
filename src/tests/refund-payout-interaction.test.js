@@ -9,6 +9,7 @@ jest.mock('../models', () => ({
   Order: { findByPk: jest.fn() },
   Payment: { findByPk: jest.fn() },
   MerchantRelease: { findOne: jest.fn() },
+  SupplierPayout: { findOne: jest.fn() },
   User: {},
   LedgerTransaction: {},
   RefundReconciliationEvent: {}
@@ -24,7 +25,7 @@ jest.mock('../services/supplier-payout.service', () => ({
 }));
 
 const { sequelize } = require('../config/database');
-const { Refund, Order, Payment, MerchantRelease } = require('../models');
+const { Refund, Order, Payment, MerchantRelease, SupplierPayout } = require('../models');
 const { refundFromEscrow, refundFromMerchantPayable } = require('../services/escrow-ledger.service');
 const { cancelUnsentSupplierPayoutsForRefund } = require('../services/supplier-payout.service');
 const { handleProviderRefundEvent } = require('../services/refund.service');
@@ -67,6 +68,7 @@ beforeEach(() => {
     update: jest.fn(async (values) => values)
   });
   Payment.findByPk.mockResolvedValue({ amount_minor: '100000' });
+  SupplierPayout.findOne.mockResolvedValue(null);
 });
 
 describe('refund and supplier payout interaction', () => {
@@ -91,6 +93,29 @@ describe('refund and supplier payout interaction', () => {
     expect(refundFromEscrow).not.toHaveBeenCalled();
     expect(refund.status).toBe('PROCESSED');
     expect(refund.completed_at).toBeTruthy();
+  });
+
+  test('blocks new customer refund requests while supplier transfer is in progress or paid', async () => {
+    SupplierPayout.findOne.mockResolvedValue({
+      id: 77,
+      status: 'TRANSFER_PENDING'
+    });
+
+    const { requestRefund } = require('../services/refund.service');
+    await expect(requestRefund({
+      orderId: 41,
+      amountMinor: 25000,
+      reason: 'Customer refund request',
+      adminUserId: 4
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(SupplierPayout.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        order_id: 41,
+        status: expect.any(Object)
+      }),
+      transaction
+    }));
   });
 
   test('uses order escrow for a refund before merchant release', async () => {
