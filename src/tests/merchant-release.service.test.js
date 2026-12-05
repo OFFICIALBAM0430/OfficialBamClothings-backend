@@ -31,6 +31,8 @@ const now = new Date('2026-12-05T12:00:00.000Z');
 const makeOrder = () => ({
   id: 41,
   fulfilment_status: 'DELIVERED',
+  payment_status: 'PAID',
+  order_status: 'DELIVERED',
   return_window_ends_at: new Date('2026-12-03T12:00:00.000Z'),
   currency_code: 'NGN',
   total_minor: '100000'
@@ -63,6 +65,19 @@ describe('merchant release and refund concurrency protection', () => {
       transaction,
       lock: transaction.LOCK.UPDATE
     }));
+  });
+
+  test('does not release an order marked refund-pending even if no active refund row is found', async () => {
+    Order.findByPk.mockResolvedValue({
+      ...makeOrder(),
+      payment_status: 'REFUND_PENDING'
+    });
+
+    const result = await releaseOneEligibleOrder(41, now);
+
+    expect(result).toEqual({ released: false, reason: 'PAYMENT_NOT_RELEASABLE' });
+    expect(MerchantRelease.findOne).not.toHaveBeenCalled();
+    expect(releaseEscrowToMerchant).not.toHaveBeenCalled();
   });
 
   test('does not release escrow while a refund is active', async () => {
