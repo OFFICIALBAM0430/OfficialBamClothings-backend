@@ -128,4 +128,23 @@ describe('merchant release and refund concurrency protection', () => {
     expect(releaseEscrowToMerchant).not.toHaveBeenCalled();
     expect(MerchantRelease.create).not.toHaveBeenCalled();
   });
+
+  test('records manual delivery in the same transaction as the order update', async () => {
+    const order = makeOrder();
+    order.delivered_at = null;
+    order.update = jest.fn(async (values) => Object.assign(order, values));
+    Order.findByPk.mockResolvedValue(order);
+
+    const result = await markOrderDelivered({ orderId: 41, adminUserId: 12 });
+
+    expect(result.fulfilment_status).toBe('DELIVERED');
+    expect(enqueueFinancialAudit).toHaveBeenCalledWith(expect.objectContaining({
+      transaction,
+      adminUserId: 12,
+      action: 'ORDER_MARKED_DELIVERED',
+      entityType: 'ORDER',
+      entityId: 41
+    }));
+  });
+
 });
