@@ -14,6 +14,7 @@ const expectedModels = [
   'Supplier',
   'SupplierProduct',
   'SupplierPayout',
+  'SupplierPayoutDestination',
   'InventoryLocation',
   'Inventory',
   'InventoryMovement',
@@ -36,6 +37,8 @@ const checkModels = async () => {
     const associationChecks = [
       [models.Supplier, 'supplierProducts'],
       [models.Supplier, 'payouts'],
+      [models.Supplier, 'payoutDestinations'],
+      [models.SupplierPayoutDestination, 'supplier'],
       [models.SupplierPayout, 'requestingAdmin'],
       [models.SupplierPayout, 'approvingAdmin'],
       [models.SupplierPayout, 'rejectingAdmin'],
