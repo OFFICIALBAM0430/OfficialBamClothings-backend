@@ -249,4 +249,28 @@ describe('supplier payout approval workflow', () => {
   });
 
 
+
+  test('blocks a supplier payout when a previous partial or full refund was processed', async () => {
+    const payout = {
+      id: 81,
+      order_id: 41,
+      supplier_id: 9,
+      amount_minor: '24000',
+      currency_code: 'NGN',
+      status: 'PENDING_APPROVAL',
+      requested_by: 3,
+      update: jest.fn()
+    };
+    models.SupplierPayout.findByPk.mockResolvedValue(payout);
+    models.Refund.findOne.mockResolvedValue({ id: 502, status: 'PROCESSED' });
+
+    await expect(service.approveSupplierPayout({
+      payoutId: 81,
+      adminUserId: 4
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(reserveSupplierPayout).not.toHaveBeenCalled();
+    expect(payout.update).not.toHaveBeenCalled();
+  });
+
 });
