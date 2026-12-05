@@ -60,6 +60,7 @@ describe('Paystack payment webhook controller', () => {
       })
     );
     expect(res.status).toHaveBeenCalledWith(200);
+  });
 
   test('uses the signed refund event name instead of a stale data.status value', async () => {
     const event = {
@@ -86,6 +87,5 @@ describe('Paystack payment webhook controller', () => {
       })
     );
     expect(res.status).toHaveBeenCalledWith(200);
-  });
   });
 });
