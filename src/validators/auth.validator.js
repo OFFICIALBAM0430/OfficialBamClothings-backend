@@ -17,4 +17,12 @@ const verifyEmailSchema = Joi.object({
   token: Joi.string().length(64).hex().required()
 });
 
-module.exports = { registerSchema, loginSchema, verifyEmailSchema };
+const resendVerificationSchema = Joi.object({
+  email: Joi.string().trim().lowercase().email().required()
+});
+
+const refreshTokenSchema = Joi.object({
+  refresh_token: Joi.string().min(20).required()
+});
+
+module.exports = { registerSchema, loginSchema, verifyEmailSchema, resendVerificationSchema, refreshTokenSchema };
