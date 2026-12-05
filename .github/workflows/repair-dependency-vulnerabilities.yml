@@ -32,6 +32,13 @@ jobs:
       - name: Apply non-breaking npm security fixes
         run: npm audit fix --package-lock-only || true
 
+      - name: Refresh the lockfile patch on the latest main branch
+        run: |
+          git stash push -m npm-audit-lock -- package-lock.json
+          git fetch origin main
+          git reset --hard origin/main
+          git stash pop
+
       - name: Install exact locked dependencies
         run: npm ci
 
