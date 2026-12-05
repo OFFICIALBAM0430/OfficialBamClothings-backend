@@ -1,15 +1,62 @@
 require('dotenv').config();
+
 const models = require('../models');
 const { sequelize } = require('../config/database');
+
+const expectedModels = [
+  'Role',
+  'User',
+  'Address',
+  'Category',
+  'Product',
+  'ProductVariant',
+  'ProductImage',
+  'Supplier',
+  'SupplierProduct',
+  'InventoryLocation',
+  'Inventory',
+  'InventoryMovement',
+  'StockReservation'
+];
+
 const checkModels = async () => {
   try {
+    const loadedModels = Object.keys(models);
+    const missingModels = expectedModels.filter((name) => !models[name]);
+
+    if (missingModels.length > 0) {
+      throw new Error(`Missing Sequelize models: ${missingModels.join(', ')}`);
+    }
+
+    const associationChecks = [
+      [models.Supplier, 'supplierProducts'],
+      [models.Supplier, 'locations'],
+      [models.ProductVariant, 'inventoryRecords'],
+      [models.Inventory, 'movements'],
+      [models.Inventory, 'reservations']
+    ];
+
+    const missingAssociations = associationChecks
+      .filter(([model, association]) => !model.associations[association])
+      .map(([model, association]) => `${model.name}.${association}`);
+
+    if (missingAssociations.length > 0) {
+      throw new Error(
+        `Missing model associations: ${missingAssociations.join(', ')}`
+      );
+    }
+
     await sequelize.authenticate();
+
     console.log('Database connection successful');
-    console.log('\nRegistered Sequelize models:');
-    Object.keys(models).forEach((modelName) => {
+    console.log(`Loaded and registered ${loadedModels.length} Sequelize models:`);
+
+    loadedModels.forEach((modelName) => {
       console.log(`- ${modelName}`);
     });
-    console.log('\nAll models loaded successfully');
+
+    console.log('Required inventory associations are registered');
+    console.log('All model checks passed');
   } catch (error) {
     console.error('Model check failed:', error.message);
     process.exitCode = 1;
@@ -17,4 +64,5 @@ const checkModels = async () => {
     await sequelize.close();
   }
 };
+
 checkModels();
