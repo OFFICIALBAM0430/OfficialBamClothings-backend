@@ -30,3 +30,13 @@ Returns posted ledger journal entries with account codes and debit/credit direct
 These endpoints report records stored by OfficialBamClothings. They do not query or confirm Paystack bank settlements, bank statement deposits, or payout timing. Paystack automatic settlement to the single company account is managed separately in the Paystack Dashboard. Internal merchant releases are ledger movements to merchant payable; they are not bank transfers or evidence that funds are held by Paystack.
 
 Supplier invoices and supplier payments remain separate company expenses. Customer checkout payments are not split between suppliers.
+
+## Operational financial exceptions
+
+`GET /api/v1/financial-reconciliation/admin/exceptions`
+
+Returns a bounded operational exception queue for administrators. It includes:
+- Refunds in `INITIATION_UNKNOWN` or `NEEDS_ATTENTION`, plus provider-confirmed `processed` refunds still locally `PROCESSING` for more than 10 minutes.
+- Supplier payouts in `TRANSFER_UNKNOWN`, plus `TRANSFER_INITIATING`, `TRANSFER_FINALIZING`, or `TRANSFER_PENDING` states unchanged for more than 15 minutes.
+
+The response includes counts, severity, internal record IDs, order/supplier IDs, amount in minor units, currency, status and age. It deliberately excludes bank account details, OTPs, API secrets and raw provider payloads. The endpoint is a read-only alert queue: it does not retry, reconcile, initiate refunds or transfer money. Administrators must use the relevant refund or supplier-payout reconciliation endpoint and investigate ledger balance discrepancies before taking action. Thresholds are operational starting points and should be tuned against actual provider response behaviour.
