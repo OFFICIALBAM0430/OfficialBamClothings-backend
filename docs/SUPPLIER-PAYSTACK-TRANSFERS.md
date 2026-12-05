@@ -32,7 +32,7 @@ All endpoints require ADMIN or SUPER_ADMIN authentication.
 
 Each payout receives one unique Paystack reference before the provider request is made. If the network or provider response is ambiguous, the payout is marked `TRANSFER_UNKNOWN`, remains reserved, and can only be reconciled using that same reference. The API does not create a second reference or blindly resend an ambiguous transfer.
 
-The signed Paystack webhook handles `transfer.success`, `transfer.failed`, and `transfer.reversed`. It validates the stored reference, amount, currency and recipient code when supplied. Duplicate terminal events are idempotent.
+The signed Paystack webhook handles `transfer.success`, `transfer.failed`, and `transfer.reversed`. It validates the stored reference, amount, currency and recipient code when supplied. Duplicate terminal events are idempotent. Every transfer webhook/reconciliation transition locks the associated order before locking the payout row, matching refund requests, refund finalization and merchant-release processing. The payout's order ID and transfer reference are revalidated after the locks are acquired.
 
 ## Refund collision protection
 
