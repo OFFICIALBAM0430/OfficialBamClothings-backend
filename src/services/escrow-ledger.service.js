@@ -143,7 +143,7 @@ const postPaymentToEscrow = ({ paymentId, amountMinor, currencyCode }) => {
   });
 };
 
-const refundFromEscrow = ({ refundId, amountMinor, currencyCode }) => {
+const refundFromEscrow = ({ refundId, amountMinor, currencyCode }, options = {}) => {
   return postJournal({
     referenceType: 'ORDER_REFUND',
     referenceId: refundId,
@@ -153,7 +153,7 @@ const refundFromEscrow = ({ refundId, amountMinor, currencyCode }) => {
       { accountCode: `ORDER_ESCROW_${currencyCode}`, accountName: 'Customer order escrow liability', accountType: 'LIABILITY', entryType: 'DEBIT', amountMinor },
       { accountCode: `PAYMENT_CLEARING_${currencyCode}`, accountName: 'Payment provider clearing', accountType: 'ASSET', entryType: 'CREDIT', amountMinor }
     ]
-  }, { requiredBalances: [{ accountCode: `ORDER_ESCROW_${currencyCode}`, minimumMinor: Number(amountMinor) }] });
+  }, { requiredBalances: [{ accountCode: `ORDER_ESCROW_${currencyCode}`, minimumMinor: Number(amountMinor) }], ...options });
 };
 
 const releaseEscrowToMerchant = ({ releaseId, amountMinor, currencyCode }, options = {}) => {
