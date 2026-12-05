@@ -228,29 +228,21 @@ const refresh = async (rawRefreshToken) => {
     throw error;
   }
 
-  return User.sequelize.transaction(async (transaction) => {
+  const outcome = await User.sequelize.transaction(async (transaction) => {
     const session = await AuthSession.findByPk(payload.sid, {
       transaction,
       lock: transaction.LOCK.UPDATE
     });
-    if (!session) {
-      const error = new Error('Refresh session is no longer valid.');
-      error.statusCode = 401;
-      throw error;
-    }
+    if (!session) return { invalid: true };
 
     const tokenMatches = session.refresh_token_hash === hashToken(rawRefreshToken);
     const sessionActive = !session.revoked_at && new Date(session.expires_at).getTime() > Date.now();
     if (!tokenMatches || !sessionActive) {
-      // Reuse of a rotated/revoked refresh token is treated as token theft:
-      // revoke every active session belonging to this account.
       await AuthSession.update(
         { revoked_at: new Date() },
         { where: { user_id: session.user_id, revoked_at: null }, transaction }
       );
-      const error = new Error('Refresh token reuse detected. All sessions have been revoked; sign in again.');
-      error.statusCode = 401;
-      throw error;
+      return { reuseDetected: true };
     }
 
     const user = await User.findByPk(session.user_id, {
@@ -260,9 +252,7 @@ const refresh = async (rawRefreshToken) => {
     if (!user || user.status !== 'ACTIVE' || String(user.id) !== String(payload.sub)) {
       session.revoked_at = new Date();
       await session.save({ transaction });
-      const error = new Error('Account is unavailable. Please sign in again.');
-      error.statusCode = 401;
-      throw error;
+      return { accountUnavailable: true };
     }
 
     const replacementId = crypto.randomUUID();
@@ -280,13 +270,27 @@ const refresh = async (rawRefreshToken) => {
     await session.save({ transaction });
 
     return {
-      access_token: signAccessToken(user, replacementId),
-      refresh_token: newRefreshToken,
-      token_type: 'Bearer',
-      access_expires_in: process.env.ACCESS_TOKEN_EXPIRES_IN || '15m',
-      refresh_expires_in: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d'
+      tokens: {
+        access_token: signAccessToken(user, replacementId),
+        refresh_token: newRefreshToken,
+        token_type: 'Bearer',
+        access_expires_in: process.env.ACCESS_TOKEN_EXPIRES_IN || '15m',
+        refresh_expires_in: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d'
+      }
     };
   });
+
+  if (outcome.reuseDetected) {
+    const error = new Error('Refresh token reuse detected. All sessions have been revoked; sign in again.');
+    error.statusCode = 401;
+    throw error;
+  }
+  if (outcome.invalid || outcome.accountUnavailable) {
+    const error = new Error('Refresh session is no longer valid. Sign in again.');
+    error.statusCode = 401;
+    throw error;
+  }
+  return outcome.tokens;
 };
 
 const logout = async (sessionId, userId) => {
