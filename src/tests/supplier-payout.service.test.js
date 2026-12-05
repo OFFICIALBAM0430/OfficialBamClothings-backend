@@ -16,6 +16,10 @@ jest.mock('../models', () => ({
   User: {}
 }));
 
+jest.mock('../services/financial-audit-outbox.service', () => ({
+  enqueueFinancialAudit: jest.fn().mockResolvedValue({})
+}));
+
 jest.mock('../services/escrow-ledger.service', () => ({
   reserveSupplierPayout: jest.fn(),
   releaseSupplierPayoutReservation: jest.fn()
