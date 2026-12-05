@@ -6,6 +6,7 @@ const Product = require('./product');
 const ProductVariant = require('./productVariant');
 const ProductImage = require('./productImage');
 const Supplier = require('./supplier');
+const SupplierPayout = require('./supplierPayout');
 const SupplierProduct = require('./supplierProduct');
 const InventoryLocation = require('./inventoryLocation');
 const Inventory = require('./inventory');
@@ -52,6 +53,8 @@ ProductImage.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant'
 
 // Supplier relationships
 Supplier.hasMany(SupplierProduct, { foreignKey: 'supplier_id', as: 'supplierProducts' });
+Supplier.hasMany(SupplierPayout, { foreignKey: 'supplier_id', as: 'payouts' });
+SupplierPayout.belongsTo(Supplier, { foreignKey: 'supplier_id', as: 'supplier' });
 SupplierProduct.belongsTo(Supplier, { foreignKey: 'supplier_id', as: 'supplier' });
 ProductVariant.hasMany(SupplierProduct, { foreignKey: 'variant_id', as: 'supplierProducts' });
 SupplierProduct.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant' });
@@ -102,6 +105,8 @@ CartItem.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant' });
 User.hasMany(Order, { foreignKey: 'user_id', as: 'orders' });
 Order.belongsTo(User, { foreignKey: 'user_id', as: 'customer' });
 Order.hasMany(OrderItem, { foreignKey: 'order_id', as: 'items' });
+Order.hasMany(SupplierPayout, { foreignKey: 'order_id', as: 'supplierPayouts' });
+SupplierPayout.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
 OrderItem.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
 Order.hasMany(Payment, { foreignKey: 'order_id', as: 'payments' });
 Payment.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
@@ -145,6 +150,7 @@ module.exports = {
   ProductVariant,
   ProductImage,
   Supplier,
+  SupplierPayout,
   SupplierProduct,
   InventoryLocation,
   Inventory,
