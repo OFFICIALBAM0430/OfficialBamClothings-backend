@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { Order, OrderItem, Payment, Refund, MerchantRelease, Supplier, SupplierPayout } = require('../models');
+const { reserveSupplierPayout } = require('./escrow-ledger.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ACTIVE_REFUND_STATUSES = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
@@ -132,6 +133,12 @@ const approveSupplierPayout = async ({ payoutId, adminUserId, approvalNote = nul
     await assertOrderPayoutEligibility(order, transaction);
     const supplier = await Supplier.findByPk(payout.supplier_id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!supplier || supplier.status !== 'ACTIVE') throw fail(409, 'Supplier is no longer active; payout approval is blocked.');
+
+    await reserveSupplierPayout({
+      payoutId: String(payout.id),
+      amountMinor: Number(payout.amount_minor),
+      currencyCode: payout.currency_code
+    }, { transaction });
 
     await payout.update({
       status: 'APPROVED_AWAITING_TRANSFER',
