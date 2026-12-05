@@ -36,6 +36,10 @@ const checkModels = async () => {
     const associationChecks = [
       [models.Supplier, 'supplierProducts'],
       [models.Supplier, 'payouts'],
+      [models.SupplierPayout, 'requestingAdmin'],
+      [models.SupplierPayout, 'approvingAdmin'],
+      [models.SupplierPayout, 'rejectingAdmin'],
+      [models.Supplier, 'payouts'],
       [models.Order, 'supplierPayouts'],
       [models.Supplier, 'locations'],
       [models.ProductVariant, 'inventoryRecords'],
