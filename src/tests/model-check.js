@@ -28,7 +28,8 @@ const expectedModels = [
   'Notification',
   'NotificationOutbox',
   'EmailNotificationOutbox',
-  'NotificationPreference'
+  'NotificationPreference',
+  'WebhookEvent'
 ];
 
 const checkModels = async () => {
