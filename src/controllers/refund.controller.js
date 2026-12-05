@@ -44,6 +44,22 @@ const listAdminExceptions = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
+
+const retryWithCustomerDetails = async (req, res, next) => {
+  try {
+    const result = await service.retryRefundWithCustomerDetails({
+      refundId: req.validatedParams.refundId,
+      adminUserId: req.user.id,
+      accountDetails: req.body.refund_account_details
+    });
+    return res.status(202).json({
+      success: true,
+      message: 'Paystack accepted the refund retry. The refund remains pending until Paystack confirms it as processed.',
+      data: result
+    });
+  } catch (error) { return next(error); }
+};
+
 const listReconciliationEvents = async (req, res, next) => {
   try {
     const events = await service.listRefundReconciliationEvents({
@@ -54,4 +70,4 @@ const listReconciliationEvents = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { requestRefund, listOrderRefunds, reconcile, listAdminExceptions, listReconciliationEvents };
+module.exports = { requestRefund, listOrderRefunds, reconcile, listAdminExceptions, retryWithCustomerDetails, listReconciliationEvents };
