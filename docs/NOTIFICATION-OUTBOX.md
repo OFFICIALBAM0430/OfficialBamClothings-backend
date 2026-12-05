@@ -20,6 +20,9 @@ The notification outbox makes in-app notification delivery reliable for business
 - `REFUND_PROCESSED`: refund ledger reversal and order refund-state transaction.
 - `REFUND_FAILED`: Paystack failure status and order refund-state transaction.
 - `ORDER_SHIPPED`: shipment registration and order fulfilment update.
+- `SHIPMENT_IN_TRANSIT`: carrier reports that a shipment is moving through its network.
+- `SHIPMENT_OUT_FOR_DELIVERY`: carrier reports that a shipment is out for delivery.
+- `SHIPMENT_EXCEPTION`: carrier reports an exception or failed delivery update.
 - `ORDER_DELIVERED`: carrier webhook confirms all shipments delivered and the order delivery state is committed.
 
 The worker currently delivers in-app notifications only. Email and push delivery are separate channels and are not claimed as implemented here.
