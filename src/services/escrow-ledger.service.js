@@ -169,7 +169,7 @@ const releaseEscrowToMerchant = ({ releaseId, amountMinor, currencyCode }, optio
   }, { requiredBalances: [{ accountCode: `ORDER_ESCROW_${currencyCode}`, minimumMinor: Number(amountMinor) }], ...options });
 };
 
-const refundFromMerchantPayable = ({ refundId, amountMinor, currencyCode }) => {
+const refundFromMerchantPayable = ({ refundId, amountMinor, currencyCode }, options = {}) => {
   return postJournal({
     referenceType: 'POST_RELEASE_REFUND',
     referenceId: refundId,
@@ -179,7 +179,24 @@ const refundFromMerchantPayable = ({ refundId, amountMinor, currencyCode }) => {
       { accountCode: `MERCHANT_PAYABLE_${currencyCode}`, accountName: 'Merchant payable', accountType: 'LIABILITY', entryType: 'DEBIT', amountMinor },
       { accountCode: `PAYMENT_CLEARING_${currencyCode}`, accountName: 'Payment provider clearing', accountType: 'ASSET', entryType: 'CREDIT', amountMinor }
     ]
-  }, { requiredBalances: [{ accountCode: `MERCHANT_PAYABLE_${currencyCode}`, minimumMinor: Number(amountMinor) }] });
+  }, { requiredBalances: [{ accountCode: `MERCHANT_PAYABLE_${currencyCode}`, minimumMinor: Number(amountMinor) }], ...options });
+};
+
+
+const releaseSupplierPayoutReservation = ({ payoutId, amountMinor, currencyCode }, options = {}) => {
+  return postJournal({
+    referenceType: 'SUPPLIER_PAYOUT_RESERVATION_RELEASE',
+    referenceId: payoutId,
+    description: `Unsent supplier payout reservation ${payoutId} returned to merchant payable.`,
+    currencyCode,
+    entries: [
+      { accountCode: `SUPPLIER_PAYOUT_PENDING_${currencyCode}`, accountName: 'Approved supplier payouts pending transfer', accountType: 'LIABILITY', entryType: 'DEBIT', amountMinor },
+      { accountCode: `MERCHANT_PAYABLE_${currencyCode}`, accountName: 'Merchant payable', accountType: 'LIABILITY', entryType: 'CREDIT', amountMinor }
+    ]
+  }, {
+    requiredBalances: [{ accountCode: `SUPPLIER_PAYOUT_PENDING_${currencyCode}`, minimumMinor: Number(amountMinor) }],
+    ...options
+  });
 };
 
 const reserveSupplierPayout = ({ payoutId, amountMinor, currencyCode }, options = {}) => {
@@ -198,4 +215,4 @@ const reserveSupplierPayout = ({ payoutId, amountMinor, currencyCode }, options 
   });
 };
 
-module.exports = { reserveSupplierPayout, postJournal, postPaymentToEscrow, refundFromEscrow, refundFromMerchantPayable, releaseEscrowToMerchant };
+module.exports = { reserveSupplierPayout, releaseSupplierPayoutReservation, postJournal, postPaymentToEscrow, refundFromEscrow, refundFromMerchantPayable, releaseEscrowToMerchant };
