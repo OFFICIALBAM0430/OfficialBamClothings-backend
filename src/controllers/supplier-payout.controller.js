@@ -20,9 +20,9 @@ const createRequest = async (req, res, next) => {
 const list = async (req, res, next) => {
   try {
     const result = await service.listSupplierPayouts({
-      status: req.query.status,
-      limit: req.query.limit ? Number(req.query.limit) : 25,
-      offset: req.query.offset ? Number(req.query.offset) : 0
+      status: (req.supplierPayoutQuery || req.query).status,
+      limit: (req.supplierPayoutQuery || req.query).limit ? Number((req.supplierPayoutQuery || req.query).limit) : 25,
+      offset: (req.supplierPayoutQuery || req.query).offset ? Number((req.supplierPayoutQuery || req.query).offset) : 0
     });
     return res.status(200).json({ success: true, data: result });
   } catch (error) { return next(error); }
