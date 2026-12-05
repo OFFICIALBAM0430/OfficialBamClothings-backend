@@ -18,7 +18,7 @@ const categorySchema = Joi.object({
   is_active: Joi.boolean().default(true)
 });
 
-const productCreateSchema = Joi.object({
+const categoryUpdateSchema = categorySchema.fork(\n  ['name', 'slug', 'display_order', 'is_active'], (field) => field.optional().default(undefined)\n).min(1);\n\nconst productCreateSchema = Joi.object({
   category_id: Joi.number().integer().positive().required(),
   name: Joi.string().trim().min(2).max(200).required(),
   slug: Joi.string().trim().lowercase().pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(220).required(),
@@ -82,7 +82,7 @@ const listQuerySchema = Joi.object({
 module.exports = {
   idParams,
   productParams,
-  categorySchema,
+  categorySchema,\n  categoryUpdateSchema,
   productCreateSchema,
   productUpdateSchema,
   variantSchema,
