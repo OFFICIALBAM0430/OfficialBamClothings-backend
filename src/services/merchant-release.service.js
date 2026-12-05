@@ -5,6 +5,7 @@ const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { Order, Payment, Refund, MerchantRelease } = require('../models');
 const { releaseEscrowToMerchant } = require('./escrow-ledger.service');
+const { enqueueFinancialAudit } = require('./financial-audit-outbox.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ACTIVE_REFUND_STATUSES = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
@@ -28,6 +29,7 @@ const markOrderDelivered = async ({ orderId, adminUserId }) => {
       fulfilment_status: 'DELIVERED',
       order_status: 'DELIVERED'
     }, { transaction });
+    await enqueueFinancialAudit({ transaction, adminUserId, action: 'ORDER_MARKED_DELIVERED', entityType: 'ORDER', entityId: order.id, metadata: { status: order.fulfilment_status } });
     return order;
   });
 };
