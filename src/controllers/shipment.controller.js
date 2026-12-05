@@ -1,4 +1,5 @@
 const service = require('../services/shipment.service');
+const webhookInbox = require('../services/webhook-inbox.service');
 
 const createShipment = async (req, res, next) => {
   try {
@@ -32,6 +33,15 @@ const webhook = async (req, res) => {
   let event;
   try { event = JSON.parse(req.body.toString('utf8')); }
   catch { return res.status(400).json({ success: false, message: 'Invalid webhook payload.' }); }
+  if (process.env.WEBHOOK_INBOX_ENABLED === 'true') {
+    try {
+      const result = await webhookInbox.enqueueWebhookEvent({ provider: 'AFTERSHIP', rawBody: req.body, event });
+      return res.status(200).json({ success: true, message: result.duplicate ? 'Tracking event already received.' : 'Tracking event securely received.' });
+    } catch (error) {
+      console.error('AfterShip webhook inbox persistence failed:', error.name);
+      return res.status(500).json({ success: false, message: 'Tracking event could not be durably recorded; provider may retry.' });
+    }
+  }
   try {
     await service.handleTrackingWebhook(event);
     return res.status(200).json({ success: true, message: 'Tracking update received.' });
