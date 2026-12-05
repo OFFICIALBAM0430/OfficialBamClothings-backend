@@ -20,6 +20,7 @@ const shipmentRoutes = require('./routes/shipment.routes');
 const shipmentController = require('./controllers/shipment.controller');
 const financialReconciliationRoutes = require('./routes/financial-reconciliation.routes');
 const supplierPayoutRoutes = require('./routes/supplier-payout.routes');
+const notificationRoutes = require('./routes/notification.routes');
 const app = express();
 app.use(helmet());
 app.use(cors({
@@ -53,6 +54,7 @@ app.get('/', (req, res) => {
 });
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/suppliers', supplierRoutes);
 app.use('/api/v1/inventory', inventoryRoutes);
 app.use('/api/v1/admin', adminRoutes);
