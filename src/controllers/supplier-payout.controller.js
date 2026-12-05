@@ -1,0 +1,57 @@
+'use strict';
+
+const service = require('../services/supplier-payout.service');
+
+const createRequest = async (req, res, next) => {
+  try {
+    const payout = await service.createSupplierPayoutRequest({
+      orderId: req.params.orderId,
+      supplierId: req.body.supplier_id,
+      adminUserId: req.user.id
+    });
+    return res.status(201).json({
+      success: true,
+      message: 'Supplier payout request created and is awaiting approval by a different administrator. No bank transfer has been initiated.',
+      data: payout
+    });
+  } catch (error) { return next(error); }
+};
+
+const list = async (req, res, next) => {
+  try {
+    const result = await service.listSupplierPayouts({
+      status: req.query.status,
+      limit: req.query.limit ? Number(req.query.limit) : 25,
+      offset: req.query.offset ? Number(req.query.offset) : 0
+    });
+    return res.status(200).json({ success: true, data: result });
+  } catch (error) { return next(error); }
+};
+
+const approve = async (req, res, next) => {
+  try {
+    const payout = await service.approveSupplierPayout({
+      payoutId: req.params.payoutId,
+      adminUserId: req.user.id,
+      approvalNote: req.body.approval_note || null
+    });
+    return res.status(200).json({
+      success: true,
+      message: 'Supplier payout approved. It is awaiting the separate Paystack transfer integration; no money has been sent.',
+      data: payout
+    });
+  } catch (error) { return next(error); }
+};
+
+const reject = async (req, res, next) => {
+  try {
+    const payout = await service.rejectSupplierPayout({
+      payoutId: req.params.payoutId,
+      adminUserId: req.user.id,
+      rejectionReason: req.body.rejection_reason
+    });
+    return res.status(200).json({ success: true, message: 'Supplier payout request rejected.', data: payout });
+  } catch (error) { return next(error); }
+};
+
+module.exports = { createRequest, list, approve, reject };
