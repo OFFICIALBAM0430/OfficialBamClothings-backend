@@ -310,7 +310,7 @@ const reconcileSupplierPayoutTransfer = async ({ payoutId }) => {
   } catch {
     throw fail(503, 'Paystack transfer status could not be verified. Keep the payout reserved and try reconciliation later.');
   }
-  if (String(result.reference || '') !== String(payout.transfer_reference) ||
+  if (!result || String(result.reference || '') !== String(payout.transfer_reference) ||
       Number(result.amount) !== Number(payout.amount_minor) ||
       String(result.currency || '').toUpperCase() !== payout.currency_code) {
     throw fail(409, 'Paystack transfer verification details do not match this payout.');
