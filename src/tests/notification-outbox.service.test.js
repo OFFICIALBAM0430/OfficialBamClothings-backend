@@ -7,6 +7,7 @@ jest.mock('../config/database', () => ({
     col: jest.fn((value) => value)
   }
 }));
+jest.mock('../services/email-notification-outbox.service', () => ({ enqueueEmailNotification: jest.fn() }));
 jest.mock('../models', () => ({
   NotificationOutbox: {
     create: jest.fn(), findOrCreate: jest.fn(), findAll: jest.fn(),
@@ -18,6 +19,7 @@ jest.mock('../models', () => ({
 const { sequelize } = require('../config/database');
 const { NotificationOutbox, Notification } = require('../models');
 const service = require('../services/notification-outbox.service');
+const { enqueueEmailNotification } = require('../services/email-notification-outbox.service');
 
 describe('notification outbox', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -37,6 +39,7 @@ describe('notification outbox', () => {
       transaction, userId: 4, type: 'ORDER_SHIPPED', title: 'Shipped',
       message: 'On its way', data: { order_id: '1' }, dedupeKey: 'shipment:1'
     });
+    expect(enqueueEmailNotification).toHaveBeenCalledWith(expect.objectContaining({ transaction, userId: 4, type: 'ORDER_SHIPPED', dedupeKey: 'shipment:1' }));
     expect(NotificationOutbox.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({
       where: { dedupe_key: 'shipment:1' },
       defaults: expect.objectContaining({ user_id: 4, type: 'ORDER_SHIPPED' }),
