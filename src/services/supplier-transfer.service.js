@@ -258,11 +258,14 @@ const handleProviderTransferEvent = async (eventData) => {
       const expected = providerStatus === 'success' ? 'PAID'
         : providerStatus === 'failed' ? 'TRANSFER_FAILED'
           : providerStatus === 'reversed' ? 'TRANSFER_REVERSED' : null;
-      if (expected && expected !== payout.status) {
+      // Paystack events can arrive out of order. Never let an older
+      // non-terminal event downgrade a completed financial state.
+      if (!expected) return { ignored: false, payout, stale: true };
+      if (expected !== payout.status) {
         if (!(expected === 'TRANSFER_REVERSED' && payout.status === 'PAID')) {
           throw fail(409, 'Conflicting terminal Paystack transfer event requires manual financial review.');
         }
-      } else if (expected === payout.status) {
+      } else {
         return { ignored: false, payout, duplicate: true };
       }
     }
