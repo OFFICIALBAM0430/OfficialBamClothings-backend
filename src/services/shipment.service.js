@@ -118,10 +118,6 @@ const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlu
     console.error('Shipment state or notification outbox transaction failed:', shipment.id, error.message);
     throw error;
   }
-  } catch (error) {
-    await shipment.update({ status: 'REGISTRATION_FAILED' });
-    throw error;
-  }
 };
 
 const applyDeliveryToOrder = async (orderId, deliveredAt, transaction) => {
