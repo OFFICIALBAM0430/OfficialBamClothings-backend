@@ -198,11 +198,39 @@ const verifyAndRecordPayment = async ({ reference, userId = null }) => {
 
   if (providerStatus !== 'success') {
     const mapped = ['failed', 'abandoned', 'reversed'].includes(providerStatus) ? providerStatus.toUpperCase() : 'PENDING';
-    await payment.update({
-      status: mapped,
-      raw_response: { provider_status: providerStatus, gateway_response: data.gateway_response || null }
+    const outcome = await sequelize.transaction(async (transaction) => {
+      const lockedPayment = await Payment.findByPk(payment.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE
+      });
+      const lockedOrder = await Order.findByPk(payment.order_id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE
+      });
+      if (!lockedPayment || !lockedOrder) throw fail(404, 'Payment record not found.');
+      // Provider verification requests can complete out of order. A stale
+      // pending/failed response must never downgrade a payment already
+      // committed as successful by another verification or webhook.
+      if (lockedPayment.status === 'SUCCESS') {
+        return {
+          paid: true,
+          status: 'SUCCESS',
+          reference,
+          order_number: lockedOrder.order_number,
+          order_status: lockedOrder.order_status,
+          payment_status: lockedOrder.payment_status
+        };
+      }
+      if (lockedPayment.status === 'AMOUNT_MISMATCH') {
+        return { paid: false, status: 'AMOUNT_MISMATCH', reference, manual_review_required: true };
+      }
+      await lockedPayment.update({
+        status: mapped,
+        raw_response: { provider_status: providerStatus, gateway_response: data.gateway_response || null }
+      }, { transaction });
+      return { paid: false, status: mapped, reference };
     });
-    return { paid: false, status: mapped, reference };
+    return outcome;
   }
 
   // Post the verified capture first. The journal reference is unique, so if
