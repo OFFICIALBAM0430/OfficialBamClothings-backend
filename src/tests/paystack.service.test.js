@@ -2,7 +2,7 @@
 
 jest.mock('../config/database', () => ({
   sequelize: {
-    transaction: jest.fn(async (options, callback) => callback({ LOCK: { UPDATE: 'UPDATE' } }))
+    transaction: jest.fn(async (...args) => args[args.length - 1]({ LOCK: { UPDATE: 'UPDATE' } }))
   }
 }));
 
