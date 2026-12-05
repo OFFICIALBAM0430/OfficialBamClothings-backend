@@ -163,9 +163,17 @@ const signInWithGoogle = async (idToken) => {
     throw error;
   }
 
+  const role = user.role ? user.role.name : (await Role.findByPk(user.role_id))?.name || null;
+  // Google sign-in is customer-only. Privileged staff accounts retain their
+  // existing authentication path and cannot be linked through public OAuth.
+  if (role !== 'CUSTOMER') {
+    const error = new Error('Google sign-in is available for customer accounts only.');
+    error.statusCode = 403;
+    throw error;
+  }
+
   const tokens = await createSession(user);
   await user.update({ last_login_at: new Date() });
-  const role = user.role ? user.role.name : (await Role.findByPk(user.role_id))?.name || null;
 
   return {
     ...tokens,
