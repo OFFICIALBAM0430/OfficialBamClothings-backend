@@ -112,7 +112,7 @@ const initiateSupplierPayoutTransfer = async ({ payoutId, adminUserId }) => {
     throw fail(503, 'Transfer outcome is unknown. The payout remains reserved. Reconcile the same transfer reference; do not initiate another transfer.');
   }
 
-  if (String(providerTransfer.reference || '') !== setup.reference ||
+  if (!providerTransfer || String(providerTransfer.reference || '') !== setup.reference ||
       Number(providerTransfer.amount) !== setup.amountMinor ||
       String(providerTransfer.currency || '').toUpperCase() !== setup.currencyCode) {
     await SupplierPayout.update({
@@ -128,13 +128,21 @@ const initiateSupplierPayoutTransfer = async ({ payoutId, adminUserId }) => {
   const providerStatus = String(providerTransfer.status || '').toLowerCase();
   if (providerStatus === 'success') {
     await handleProviderTransferEvent(providerTransfer);
-  } else {
+  } else if (['otp', 'pending', 'received'].includes(providerStatus)) {
     const nextStatus = providerStatus === 'otp' ? 'TRANSFER_OTP_REQUIRED' : 'TRANSFER_PENDING';
     await SupplierPayout.update({
       status: nextStatus,
-      transfer_status: providerStatus || 'pending',
+      transfer_status: providerStatus,
       transfer_code: providerTransfer.transfer_code || null,
       transfer_provider_id: providerTransfer.id ? String(providerTransfer.id) : null
+    }, { where: { id: setup.payoutId, status: 'TRANSFER_INITIATING' } });
+  } else {
+    await SupplierPayout.update({
+      status: 'TRANSFER_UNKNOWN',
+      transfer_status: providerStatus || 'unknown',
+      transfer_code: providerTransfer.transfer_code || null,
+      transfer_provider_id: providerTransfer.id ? String(providerTransfer.id) : null,
+      transfer_failure_reason: 'Paystack returned an unrecognized transfer state. Reconcile before taking further action.'
     }, { where: { id: setup.payoutId, status: 'TRANSFER_INITIATING' } });
   }
   return SupplierPayout.findByPk(setup.payoutId);
@@ -162,7 +170,7 @@ const finalizeSupplierPayoutTransfer = async ({ payoutId, adminUserId, otp }) =>
     throw fail(503, 'Transfer finalization outcome is unknown. Reconcile the existing transfer before retrying.');
   }
 
-  if (String(result.reference || '') !== String(payout.transfer_reference) ||
+  if (!result || String(result.reference || '') !== String(payout.transfer_reference) ||
       Number(result.amount) !== Number(payout.amount_minor) ||
       String(result.currency || '').toUpperCase() !== payout.currency_code) {
     await SupplierPayout.update({
