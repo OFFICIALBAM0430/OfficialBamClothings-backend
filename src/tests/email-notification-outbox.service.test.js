@@ -1,0 +1,93 @@
+'use strict';
+
+jest.mock('../config/database', () => ({
+  sequelize: {
+    transaction: jest.fn(),
+    fn: jest.fn((...args) => args),
+    col: jest.fn((value) => value)
+  }
+}));
+jest.mock('../models', () => ({
+  EmailNotificationOutbox: { findOrCreate: jest.fn(), findAll: jest.fn(), findOne: jest.fn(), findByPk: jest.fn() },
+  User: { findByPk: jest.fn() }
+}));
+jest.mock('../config/email', () => ({
+  sendTransactionalEmail: jest.fn(),
+  escapeHtml: (value = '') => String(value).replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[character]))
+}));
+
+const { sequelize } = require('../config/database');
+const { EmailNotificationOutbox, User } = require('../models');
+const { sendTransactionalEmail } = require('../config/email');
+const service = require('../services/email-notification-outbox.service');
+
+describe('Brevo email notification outbox', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test('requires the originating business transaction', async () => {
+    await expect(service.enqueueEmailNotification({
+      userId: 1, type: 'ORDER_PLACED', title: 'Order', message: 'Placed', dedupeKey: 'order:1'
+    })).rejects.toThrow('live parent database transaction');
+  });
+
+  test('enqueues supported transactional events idempotently', async () => {
+    const transaction = { finished: null };
+    EmailNotificationOutbox.findOrCreate.mockResolvedValue([{ id: 'email-1' }, true]);
+    await service.enqueueEmailNotification({
+      transaction, userId: 1, type: 'ORDER_PLACED', title: 'Order placed',
+      message: 'Your order is confirmed.', data: { order_id: '100' }, dedupeKey: 'order:100'
+    });
+    expect(EmailNotificationOutbox.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({
+      where: { dedupe_key: 'order:100' }, transaction,
+      defaults: expect.objectContaining({ user_id: 1, type: 'ORDER_PLACED' })
+    }));
+  });
+
+  test('sends only to verified customer email and marks the event delivered', async () => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+    const row = {
+      id: 'email-1', status: 'PENDING', attempts: 0, next_attempt_at: new Date(0),
+      user_id: 1, type: 'ORDER_PLACED', title: 'Order <placed>',
+      message: 'Your order is ready.', data: { order_id: '100' },
+      update: jest.fn().mockResolvedValue(undefined)
+    };
+    EmailNotificationOutbox.findAll.mockResolvedValue([{ id: 'email-1' }]);
+    EmailNotificationOutbox.findByPk.mockResolvedValue(row);
+    User.findByPk.mockResolvedValue({
+      id: 1, email: 'customer@example.com', email_verified_at: new Date(),
+      first_name: 'Test', last_name: 'Customer'
+    });
+    sequelize.transaction.mockImplementation(async (callback) => callback(transaction));
+    sendTransactionalEmail.mockResolvedValue({ messageId: 'brevo-message-1' });
+
+    const result = await service.deliverEmailNotificationOutbox({ now: new Date() });
+    expect(sendTransactionalEmail).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'customer@example.com',
+      subject: 'Order <placed>',
+      htmlContent: expect.stringContaining('Order &lt;placed&gt;')
+    }));
+    expect(row.update).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'DELIVERED', attempts: 1
+    }), { transaction });
+    expect(result.delivered).toBe(1);
+  });
+
+  test('does not send email to an unverified address', async () => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+    const row = {
+      id: 'email-2', status: 'PENDING', next_attempt_at: new Date(0),
+      user_id: 2, update: jest.fn().mockResolvedValue(undefined)
+    };
+    EmailNotificationOutbox.findAll.mockResolvedValue([{ id: 'email-2' }]);
+    EmailNotificationOutbox.findByPk.mockResolvedValue(row);
+    User.findByPk.mockResolvedValue({ email: 'pending@example.com', email_verified_at: null });
+    sequelize.transaction.mockImplementation(async (callback) => callback(transaction));
+
+    const result = await service.deliverEmailNotificationOutbox({ now: new Date() });
+    expect(sendTransactionalEmail).not.toHaveBeenCalled();
+    expect(row.update).toHaveBeenCalledWith({ status: 'SKIPPED', attempts: NaN }, { transaction });
+    expect(result.results[0].skipped).toBe(true);
+  });
+});
