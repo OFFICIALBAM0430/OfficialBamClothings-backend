@@ -2,6 +2,7 @@
 
 const express = require('express');
 const controller = require('../controllers/supplier-payout.controller');
+const destinationController = require('../controllers/supplier-payout-destination.controller');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
 const validate = require('../middleware/validate.middleware');
 const {
@@ -10,6 +11,13 @@ const {
   rejectionSchema,
   listQuerySchema
 } = require('../validators/supplier-payout.validator');
+const {
+  bankQuerySchema,
+  resolveSchema,
+  registerSchema,
+  listSchema,
+  revokeSchema
+} = require('../validators/supplier-payout-destination.validator');
 
 const router = express.Router();
 router.use(authenticate, authorize('ADMIN', 'SUPER_ADMIN'));
@@ -28,6 +36,28 @@ router.get('/admin', (req, res, next) => {
   req.supplierPayoutQuery = value;
   return next();
 }, controller.list);
+
+const validateQuery = (schema, property) => (req, res, next) => {
+  const { error, value } = schema.validate(req.query, {
+    abortEarly: false,
+    stripUnknown: true,
+    convert: true
+  });
+  if (error) return res.status(400).json({
+    success: false,
+    message: 'Query validation failed.',
+    errors: error.details.map((detail) => detail.message)
+  });
+  req[property] = value;
+  return next();
+};
+
+router.get('/admin/banks', validateQuery(bankQuerySchema, 'destinationQuery'), destinationController.banks);
+router.get('/admin/bank-destinations', validateQuery(listSchema, 'destinationQuery'), destinationController.list);
+router.post('/admin/suppliers/:supplierId/bank-account/resolve', validate(resolveSchema), destinationController.resolve);
+router.post('/admin/suppliers/:supplierId/bank-account/recipients', validate(registerSchema), destinationController.register);
+router.post('/admin/bank-destinations/:destinationId/verify', destinationController.verify);
+router.post('/admin/bank-destinations/:destinationId/revoke', validate(revokeSchema), destinationController.revoke);
 
 router.post('/admin/orders/:orderId/requests', validate(createRequestSchema), controller.createRequest);
 router.post('/admin/:payoutId/approve', validate(approvalSchema), controller.approve);
