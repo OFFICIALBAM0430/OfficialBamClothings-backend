@@ -24,6 +24,7 @@ const expectedModels = [
   'MerchantRelease',
   'RefundReconciliationEvent',
   'FinancialAuditLog',
+  'FinancialAuditOutbox',
   'Notification'
 ];
 
