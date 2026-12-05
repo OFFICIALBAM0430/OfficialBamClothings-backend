@@ -9,6 +9,7 @@ const adminOnly = [authenticate, authorize('ADMIN', 'SUPER_ADMIN')];
 
 router.get('/admin/dashboard', ...adminOnly, controller.dashboard);
 router.get('/admin/audit-logs', ...adminOnly, controller.auditLogs);
+router.get('/admin/audit-outbox', ...adminOnly, controller.auditOutbox);
 router.get('/admin/summary', ...adminOnly, controller.summary);
 router.get('/admin/ledger-transactions', ...adminOnly, controller.transactions);
 router.get('/admin/exceptions', ...adminOnly, controller.exceptions);
