@@ -9,11 +9,11 @@ const addItem = async (req, res, next) => {
   catch (error) { return next(error); }
 };
 const updateItem = async (req, res, next) => {
-  try { return res.status(200).json({ success: true, message: 'Cart item updated.', data: await service.updateItem(req.user.id, req.params.itemId, req.body.quantity) }); }
+  try { return res.status(200).json({ success: true, message: 'Cart item updated.', data: await service.updateItem(req.user.id, req.validatedParams.itemId, req.body.quantity) }); }
   catch (error) { return next(error); }
 };
 const removeItem = async (req, res, next) => {
-  try { return res.status(200).json({ success: true, message: 'Cart item removed.', data: await service.removeItem(req.user.id, req.params.itemId) }); }
+  try { return res.status(200).json({ success: true, message: 'Cart item removed.', data: await service.removeItem(req.user.id, req.validatedParams.itemId) }); }
   catch (error) { return next(error); }
 };
 const clearCart = async (req, res, next) => {
