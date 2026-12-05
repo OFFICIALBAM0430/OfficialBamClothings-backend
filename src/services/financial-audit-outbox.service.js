@@ -107,4 +107,41 @@ const deliverFinancialAuditOutbox = async ({ limit = 50, now = new Date() } = {}
   return { examined: candidates.length, delivered: results.filter((item) => item.delivered).length, results };
 };
 
-module.exports = { enqueueFinancialAudit, deliverFinancialAuditOutbox };
+const getFinancialAuditOutboxHealth = async ({ failedLimit = 20 } = {}) => {
+  const [grouped, oldestPending, recentFailed] = await Promise.all([
+    FinancialAuditOutbox.findAll({
+      attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
+      group: ['status'],
+      raw: true
+    }),
+    FinancialAuditOutbox.findOne({
+      where: { status: 'PENDING' },
+      attributes: ['id', 'created_at'],
+      order: [['created_at', 'ASC']]
+    }),
+    FinancialAuditOutbox.findAll({
+      where: { status: 'FAILED' },
+      attributes: ['id', 'action', 'entity_type', 'entity_id', 'attempts', 'last_error_code', 'created_at'],
+      order: [['created_at', 'DESC']],
+      limit: Math.min(Math.max(Number.parseInt(failedLimit, 10) || 20, 1), 50)
+    })
+  ]);
+  const counts = { PENDING: 0, DELIVERED: 0, FAILED: 0 };
+  for (const row of grouped) {
+    if (Object.prototype.hasOwnProperty.call(counts, row.status)) counts[row.status] = Number(row.count) || 0;
+  }
+  return {
+    counts,
+    oldest_pending_at: oldestPending ? oldestPending.created_at : null,
+    oldest_pending_age_seconds: oldestPending
+      ? Math.max(0, Math.floor((Date.now() - new Date(oldestPending.created_at).getTime()) / 1000))
+      : null,
+    recent_failed: recentFailed.map((row) => ({
+      id: row.id, action: row.action, entity_type: row.entity_type,
+      entity_id: row.entity_id, attempts: row.attempts,
+      last_error_code: row.last_error_code, created_at: row.created_at
+    }))
+  };
+};
+
+module.exports = { enqueueFinancialAudit, deliverFinancialAuditOutbox, getFinancialAuditOutboxHealth };
