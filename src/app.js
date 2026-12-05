@@ -16,6 +16,8 @@ const paymentRoutes = require('./routes/payment.routes');
 const paymentController = require('./controllers/payment.controller');
 const refundRoutes = require('./routes/refund.routes');
 const merchantReleaseRoutes = require('./routes/merchant-release.routes');
+const shipmentRoutes = require('./routes/shipment.routes');
+const shipmentController = require('./controllers/shipment.controller');
 const app = express();
 app.use(helmet());
 app.use(cors({
@@ -24,6 +26,7 @@ app.use(cors({
 }));
 // Paystack signature validation requires the exact raw request bytes. This must run before JSON parsing.
 app.post('/api/v1/webhooks/paystack', express.raw({ type: 'application/json', limit: '1mb' }), paymentController.webhook);
+app.post('/api/v1/webhooks/aftership', express.raw({ type: 'application/json', limit: '2mb' }), shipmentController.webhook);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 if (process.env.NODE_ENV !== 'test') {
@@ -58,6 +61,7 @@ app.use('/api/v1/orders', orderRoutes);
 app.use('/api/v1/payments', paymentRoutes);
 app.use('/api/v1/refunds', refundRoutes);
 app.use('/api/v1/merchant-releases', merchantReleaseRoutes);
+app.use('/api/v1/shipping', shipmentRoutes);
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 500;
