@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { Order, Shipment, ShipmentCheckpoint, MerchantRelease } = require('../models');
+const { createNotification } = require('./notification.service');
 const aftership = require('../config/aftership');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -92,6 +93,18 @@ const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlu
       latest_event: providerTracking
     });
     await order.update({ fulfilment_status: 'SHIPPED' });
+    try {
+      await createNotification({
+        userId: order.user_id,
+        type: 'ORDER_SHIPPED',
+        title: 'Your order has shipped',
+        message: `A shipment for order ${order.order_number} has been registered.`,
+        data: { order_id: String(order.id), order_number: order.order_number, shipment_id: String(shipment.id) },
+        dedupeKey: `shipment-created:${shipment.id}`
+      });
+    } catch (notificationError) {
+      console.error('Shipment notification could not be created:', notificationError.message);
+    }
     return shipment;
   } catch (error) {
     await shipment.update({ status: 'REGISTRATION_FAILED' });
@@ -101,17 +114,17 @@ const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlu
 
 const applyDeliveryToOrder = async (orderId, deliveredAt, transaction) => {
   const order = await Order.findByPk(orderId, { transaction, lock: transaction.LOCK.UPDATE });
-  if (!order || order.delivered_at) return;
+  if (!order || order.delivered_at) return false;
   // A carrier event must never revive an order that was cancelled, refunded,
   // or placed under payment review after the parcel was registered.
   if (!['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment_status) ||
-      ['CANCELLED', 'REFUNDED', 'PAYMENT_REVIEW'].includes(order.order_status)) return;
+      ['CANCELLED', 'REFUNDED', 'PAYMENT_REVIEW'].includes(order.order_status)) return false;
   const shipments = await Shipment.findAll({
     where: { order_id: orderId },
     transaction,
     lock: transaction.LOCK.UPDATE
   });
-  if (!shipments.length || shipments.some((item) => item.status !== 'DELIVERED')) return;
+  if (!shipments.length || shipments.some((item) => item.status !== 'DELIVERED')) return false;
   const latestDelivery = shipments.reduce((latest, item) => {
     const candidate = item.delivered_at ? new Date(item.delivered_at) : deliveredAt;
     return candidate > latest ? candidate : latest;
@@ -123,6 +136,7 @@ const applyDeliveryToOrder = async (orderId, deliveredAt, transaction) => {
     fulfilment_status: 'DELIVERED',
     order_status: 'DELIVERED'
   }, { transaction });
+  return true;
 };
 
 const handleTrackingWebhook = async (event) => {
@@ -142,7 +156,7 @@ const handleTrackingWebhook = async (event) => {
   });
   if (!shipment) return { ignored: true };
 
-  return sequelize.transaction(async (transaction) => {
+  const outcome = await sequelize.transaction(async (transaction) => {
     const locked = await Shipment.findByPk(shipment.id, { transaction, lock: transaction.LOCK.UPDATE });
     const checkpoints = Array.isArray(tracking.checkpoints) ? tracking.checkpoints : [];
     for (const point of checkpoints) {
@@ -193,11 +207,29 @@ const handleTrackingWebhook = async (event) => {
         latest_event: tracking
       }, { transaction });
     }
+    let orderDelivered = false;
     if (locked.status === 'DELIVERED') {
-      await applyDeliveryToOrder(locked.order_id, locked.delivered_at || incomingAt, transaction);
+      orderDelivered = await applyDeliveryToOrder(locked.order_id, locked.delivered_at || incomingAt, transaction);
     }
-    return { processed: true, shipmentId: locked.id, status: locked.status };
+    return { processed: true, shipmentId: locked.id, status: locked.status, orderDelivered, orderId: locked.order_id };
   });
+
+  if (outcome.orderDelivered) {
+    try {
+      const deliveredOrder = await Order.findByPk(outcome.orderId);
+      if (deliveredOrder) await createNotification({
+        userId: deliveredOrder.user_id,
+        type: 'ORDER_DELIVERED',
+        title: 'Your order has been delivered',
+        message: `All shipments for order ${deliveredOrder.order_number} have been delivered.`,
+        data: { order_id: String(deliveredOrder.id), order_number: deliveredOrder.order_number },
+        dedupeKey: `order-delivered:${deliveredOrder.id}`
+      });
+    } catch (notificationError) {
+      console.error('Delivery notification could not be created:', notificationError.message);
+    }
+  }
+  return outcome;
 };
 
 const getOrderTracking = async ({ orderId, userId, isAdmin = false }) => {
