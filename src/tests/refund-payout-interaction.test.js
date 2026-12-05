@@ -115,6 +115,26 @@ describe('refund and supplier payout interaction', () => {
     }));
   });
 
+
+  test('ignores a delayed pending refund event after the refund is processed', async () => {
+    refund.status = 'PROCESSED';
+    refund.completed_at = new Date('2026-12-05T10:00:00.000Z');
+
+    const result = await handleProviderRefundEvent({
+      refund_reference: 'OBC-RF-41-TEST',
+      amount: 25000,
+      currency: 'NGN',
+      status: 'pending',
+      id: 9001
+    });
+
+    expect(result.stale).toBe(true);
+    expect(refund.status).toBe('PROCESSED');
+    expect(refund.update).not.toHaveBeenCalled();
+    expect(refundFromMerchantPayable).not.toHaveBeenCalled();
+    expect(refundFromEscrow).not.toHaveBeenCalled();
+  });
+
   test('blocks new customer refund requests while supplier transfer is in progress or paid', async () => {
     SupplierPayout.findOne.mockResolvedValue({
       id: 77,
