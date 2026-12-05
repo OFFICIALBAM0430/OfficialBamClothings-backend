@@ -124,6 +124,12 @@ const signInWithGoogle = async (idToken) => {
     });
 
     if (user) {
+      const existingRole = user.role ? user.role.name : (await Role.findByPk(user.role_id))?.name || null;
+      if (existingRole !== 'CUSTOMER') {
+        const error = new Error('Google sign-in is available for customer accounts only.');
+        error.statusCode = 403;
+        throw error;
+      }
       if (user.status === 'DISABLED' || user.status === 'SUSPENDED') {
         const error = new Error('This account is unavailable. Contact support.');
         error.statusCode = 403;
