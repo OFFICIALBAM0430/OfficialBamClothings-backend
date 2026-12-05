@@ -7,6 +7,7 @@ const { startRefundFinalizationRecoveryJob } = require('./jobs/refund-finalizati
 const { startFinancialAuditOutboxJob } = require('./jobs/financial-audit-outbox.job');
 const { startNotificationOutboxJob } = require('./jobs/notification-outbox.job');
 const { startEmailNotificationOutboxJob } = require('./jobs/email-notification-outbox.job');
+const { startWebhookInboxJob } = require('./jobs/webhook-inbox.job');
 const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
@@ -22,6 +23,7 @@ const startServer = async () => {
     startFinancialAuditOutboxJob();
     startNotificationOutboxJob();
     startEmailNotificationOutboxJob();
+    startWebhookInboxJob();
     process.on('unhandledRejection', (error) => {
       console.error('Unhandled Rejection:', error);
       server.close(() => {
