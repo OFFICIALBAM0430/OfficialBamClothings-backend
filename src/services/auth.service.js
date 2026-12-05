@@ -236,20 +236,28 @@ const refresh = async (rawRefreshToken) => {
     if (!session) return { invalid: true };
 
     const tokenMatches = session.refresh_token_hash === hashToken(rawRefreshToken);
-    const sessionActive = !session.revoked_at && new Date(session.expires_at).getTime() > Date.now();
-    if (!tokenMatches || !sessionActive) {
+    const sessionExpired = new Date(session.expires_at).getTime() <= Date.now();
+
+    // A token from a session that was replaced, or a token that does not match
+    // the stored hash, indicates refresh-token replay/tampering. A normally
+    // logged-out or expired session is simply invalid and must not sign out
+    // the user's other devices.
+    if (!tokenMatches || session.replaced_by_session_id) {
       await AuthSession.update(
         { revoked_at: new Date() },
         { where: { user_id: session.user_id, revoked_at: null }, transaction }
       );
       return { reuseDetected: true };
     }
+    if (session.revoked_at || sessionExpired) {
+      return { invalid: true };
+    }
 
     const user = await User.findByPk(session.user_id, {
       transaction,
       include: [{ model: Role, as: 'role', attributes: ['name'] }]
     });
-    if (!user || user.status !== 'ACTIVE' || String(user.id) !== String(payload.sub)) {
+    if (!user || user.status !== 'ACTIVE' || !user.email_verified_at || String(user.id) !== String(payload.sub)) {
       session.revoked_at = new Date();
       await session.save({ transaction });
       return { accountUnavailable: true };
