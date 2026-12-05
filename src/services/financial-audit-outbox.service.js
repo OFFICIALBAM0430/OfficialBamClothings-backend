@@ -48,15 +48,14 @@ const deliverFinancialAuditOutbox = async ({ limit = 50, now = new Date() } = {}
   const results = [];
   for (const candidate of candidates) {
     try {
-      await sequelize.transaction(async (transaction) => {
+      const delivered = await sequelize.transaction(async (transaction) => {
         const event = await FinancialAuditOutbox.findByPk(candidate.id, {
           transaction,
           lock: transaction.LOCK.UPDATE,
           skipLocked: true
         });
         if (!event || event.status !== 'PENDING' || new Date(event.next_attempt_at).getTime() > now.getTime()) {
-          results.push({ id: candidate.id, delivered: false, skipped: true });
-          return;
+          return false;
         }
 
         await FinancialAuditLog.create({
@@ -77,8 +76,9 @@ const deliverFinancialAuditOutbox = async ({ limit = 50, now = new Date() } = {}
           delivered_at: new Date(),
           last_error_code: null
         }, { transaction });
+        return true;
       });
-      results.push({ id: candidate.id, delivered: true });
+      results.push({ id: candidate.id, delivered: delivered === true, skipped: delivered !== true });
     } catch (error) {
       try {
         await sequelize.transaction(async (transaction) => {
