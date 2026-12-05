@@ -11,17 +11,18 @@ jest.mock('../models', () => ({
   Refund: { findOne: jest.fn() },
   MerchantRelease: { findOne: jest.fn() },
   Supplier: { findByPk: jest.fn() },
-  SupplierPayout: { findOne: jest.fn(), findByPk: jest.fn(), create: jest.fn(), findAndCountAll: jest.fn() },
+  SupplierPayout: { findOne: jest.fn(), findByPk: jest.fn(), findAll: jest.fn(), create: jest.fn(), findAndCountAll: jest.fn() },
   User: {}
 }));
 
 jest.mock('../services/escrow-ledger.service', () => ({
-  reserveSupplierPayout: jest.fn()
+  reserveSupplierPayout: jest.fn(),
+  releaseSupplierPayoutReservation: jest.fn()
 }));
 
 const { sequelize } = require('../config/database');
 const models = require('../models');
-const { reserveSupplierPayout } = require('../services/escrow-ledger.service');
+const { reserveSupplierPayout, releaseSupplierPayoutReservation } = require('../services/escrow-ledger.service');
 const service = require('../services/supplier-payout.service');
 
 const tx = { LOCK: { UPDATE: 'UPDATE' } };
@@ -52,10 +53,82 @@ beforeEach(() => {
     { currency_code: 'NGN', status: 'SUCCESS' }
   ]);
   models.Supplier.findByPk.mockResolvedValue({ id: 9, status: 'ACTIVE' });
+  models.SupplierPayout.findAll.mockResolvedValue([]);
   models.OrderItem.findAll.mockResolvedValue([
     { supplier_id: 9, supplier_cost_minor: '12000', supplier_currency_code: 'NGN', quantity: 2 },
     { supplier_id: 10, supplier_cost_minor: '8000', supplier_currency_code: 'NGN', quantity: 1 }
   ]);
+
+  test('cancels an approved but unsent payout and returns its reservation before refund finalization', async () => {
+    const payout = {
+      id: 77,
+      amount_minor: '24000',
+      currency_code: 'NGN',
+      update: jest.fn(async (values) => Object.assign(payout, values))
+    };
+    models.SupplierPayout.findAll.mockResolvedValue([payout]);
+
+    const count = await service.cancelUnsentSupplierPayoutsForRefund(
+      { orderId: 41 },
+      { transaction: tx }
+    );
+
+    expect(releaseSupplierPayoutReservation).toHaveBeenCalledWith({
+      payoutId: '77',
+      amountMinor: 24000,
+      currencyCode: 'NGN'
+    }, { transaction: tx });
+    expect(payout.update).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'CANCELLED_REFUND',
+      cancellation_reason: expect.stringContaining('before supplier bank transfer.')
+    }), { transaction: tx });
+    expect(count).toBe(1);
+  });
+
+  test('requires the parent transaction when cancelling payout reservations for a refund', async () => {
+    await expect(service.cancelUnsentSupplierPayoutsForRefund({ orderId: 41 }))
+      .rejects.toMatchObject({ statusCode: 500 });
+    expect(models.SupplierPayout.findAll).not.toHaveBeenCalled();
+  });
+
+  test('does not approve a payout while an unresolved refund exists', async () => {
+    const payout = {
+      id: 80,
+      order_id: 41,
+      supplier_id: 9,
+      amount_minor: '24000',
+      currency_code: 'NGN',
+      status: 'PENDING_APPROVAL',
+      requested_by: 3,
+      update: jest.fn()
+    };
+    models.SupplierPayout.findByPk.mockResolvedValue(payout);
+    models.Refund.findOne.mockResolvedValue({ id: 501, status: 'PROCESSING' });
+
+    await expect(service.approveSupplierPayout({
+      payoutId: 80,
+      adminUserId: 4
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(reserveSupplierPayout).not.toHaveBeenCalled();
+    expect(payout.update).not.toHaveBeenCalled();
+  });
+
+  test('rejects unsafe or invalid supplier item quantities', async () => {
+    models.SupplierPayout.findOne.mockResolvedValue(null);
+    models.OrderItem.findAll.mockResolvedValue([
+      { supplier_id: 9, supplier_cost_minor: '12000', supplier_currency_code: 'NGN', quantity: 0 }
+    ]);
+
+    await expect(service.createSupplierPayoutRequest({
+      orderId: 41,
+      supplierId: 9,
+      adminUserId: 3
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(models.SupplierPayout.create).not.toHaveBeenCalled();
+  });
+
 });
 
 describe('supplier payout approval workflow', () => {
