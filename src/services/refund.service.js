@@ -96,8 +96,11 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
       })
     });
     const status = mapProviderStatus(providerRefund.status);
+    // Keep a processed provider response in an active local state until its
+    // escrow ledger reversal commits. This prevents the release worker from
+    // treating the refund as settled before the ledger has been updated.
     await setup.refund.update({
-      status,
+      status: status === 'PROCESSED' ? 'PROCESSING' : status,
       provider_status: providerRefund.status || status,
       provider_refund_id: providerRefund.id ? String(providerRefund.id) : null
     });
@@ -187,7 +190,9 @@ const handleProviderRefundEvent = async (eventData) => {
 
   const status = mapProviderStatus(eventData.status);
   await refund.update({
-    status,
+    // Keep the refund blocking escrow release until the matching ledger
+    // reversal is committed by finalizeProcessedRefund().
+    status: status === 'PROCESSED' ? 'PROCESSING' : status,
     provider_status: eventData.status || status,
     provider_refund_id: eventData.id ? String(eventData.id) : refund.provider_refund_id
   });
