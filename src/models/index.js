@@ -23,6 +23,7 @@ const Payment = require('./payment');
 const Refund = require('./refund');
 const RefundReconciliationEvent = require('./refundReconciliationEvent');
 const FinancialAuditLog = require('./financialAuditLog');
+const Notification = require('./notification');
 const LedgerAccount = require('./ledgerAccount');
 const LedgerTransaction = require('./ledgerTransaction');
 const LedgerEntry = require('./ledgerEntry');
@@ -143,6 +144,8 @@ RefundReconciliationEvent.belongsTo(Refund, { foreignKey: 'refund_id', as: 'refu
 User.hasMany(RefundReconciliationEvent, { foreignKey: 'admin_user_id', as: 'refundReconciliationActions' });
 RefundReconciliationEvent.belongsTo(User, { foreignKey: 'admin_user_id', as: 'admin' });
 User.hasMany(FinancialAuditLog, { foreignKey: 'admin_user_id', as: 'financialAuditLogs' });
+User.hasMany(Notification, { foreignKey: 'user_id', as: 'notifications' });
+Notification.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 FinancialAuditLog.belongsTo(User, { foreignKey: 'admin_user_id', as: 'admin' });
 Product.hasMany(OrderItem, { foreignKey: 'product_id', as: 'orderItems' });
 OrderItem.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
@@ -185,6 +188,7 @@ module.exports = {
   Refund,
   RefundReconciliationEvent,
   FinancialAuditLog,
+  Notification,
   LedgerAccount,
   LedgerTransaction,
   LedgerEntry,
