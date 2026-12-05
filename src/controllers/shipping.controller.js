@@ -11,7 +11,7 @@ const listZones = async (req, res, next) => {
 };
 const updateZone = async (req, res, next) => {
   try {
-    const zone = await ShippingZone.findByPk(req.params.zoneId);
+    const zone = await ShippingZone.findByPk(req.validatedParams.zoneId);
     if (!zone) return res.status(404).json({ success: false, message: 'Shipping zone not found.' });
     if (req.body.is_active === false) await zone.update({ is_active: false });
     else if (req.body.is_active === true) {
@@ -30,8 +30,11 @@ const createRate = async (req, res, next) => {
 };
 const updateRate = async (req, res, next) => {
   try {
-    const rate = await ShippingRate.findByPk(req.params.rateId);
+    const rate = await ShippingRate.findByPk(req.validatedParams.rateId);
     if (!rate) return res.status(404).json({ success: false, message: 'Shipping rate not found.' });
+    const nextMin = req.body.min_delivery_days ?? rate.min_delivery_days;
+    const nextMax = req.body.max_delivery_days ?? rate.max_delivery_days;
+    if (nextMax < nextMin) return res.status(400).json({ success: false, message: 'Maximum delivery days cannot be less than minimum delivery days.' });
     await rate.update(req.body);
     return res.status(200).json({ success: true, message: 'Shipping rate updated.', data: rate });
   } catch (error) { return next(error); }
