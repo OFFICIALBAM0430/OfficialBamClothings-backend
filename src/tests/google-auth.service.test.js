@@ -121,7 +121,7 @@ describe('Google ID token verification', () => {
     expect(result.access_token).toBe('access');
   });
 
-  test('links a Google identity to an existing verified-email account without changing its role', async () => {
+  test('links a Google identity to an existing CUSTOMER account', async () => {
     const existingUser = {
       id: '31',
       role_id: '9',
@@ -131,7 +131,7 @@ describe('Google ID token verification', () => {
       google_id: null,
       email_verified_at: new Date(),
       status: 'ACTIVE',
-      role: { name: 'ADMIN' },
+      role: { name: 'CUSTOMER' },
       save: jest.fn().mockResolvedValue(undefined),
       update: jest.fn().mockResolvedValue(undefined)
     };
@@ -142,7 +142,27 @@ describe('Google ID token verification', () => {
     expect(User.create).not.toHaveBeenCalled();
     expect(existingUser.google_id).toBe('google-subject-123');
     expect(createSession).toHaveBeenCalled();
-    expect(result.user.role).toBe('ADMIN');
+    expect(result.user.role).toBe('CUSTOMER');
+  });
+
+  test('does not allow public Google sign-in to link a privileged staff account', async () => {
+    const adminUser = {
+      id: '40',
+      role_id: '1',
+      first_name: 'Store',
+      last_name: 'Admin',
+      email: 'customer@example.com',
+      google_id: null,
+      email_verified_at: new Date(),
+      status: 'ACTIVE',
+      role: { name: 'ADMIN' },
+      save: jest.fn().mockResolvedValue(undefined),
+      update: jest.fn().mockResolvedValue(undefined)
+    };
+    User.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(adminUser);
+
+    await expect(signInWithGoogle(makeToken())).rejects.toMatchObject({ statusCode: 403 });
+    expect(createSession).not.toHaveBeenCalled();
   });
 
   test('rejects an expired token', async () => {
