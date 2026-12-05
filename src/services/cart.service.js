@@ -136,6 +136,9 @@ const clearCart = async (userId) => {
 const previewCheckout = async (userId, { shipping_address_id, billing_address_id = null }) => {
   const cart = await getCart(userId);
   if (!cart.items.length) throw httpError(400, 'Your cart is empty.');
+  if (cart.items.some((item) => !item.product || item.product.status !== 'ACTIVE')) {
+    throw httpError(409, 'Your cart contains a product that is no longer available. Remove it before checkout.');
+  }
   if (!cart.currency_code) throw httpError(409, 'Your cart contains more than one currency.');
   const shippingAddress = await Address.findOne({ where: { id: shipping_address_id, user_id: userId } });
   if (!shippingAddress) throw httpError(404, 'Shipping address not found.');
