@@ -160,6 +160,14 @@ const verifyAndRecordPayment = async ({ reference, userId = null }) => {
     return { paid: false, status: mapped, reference };
   }
 
+  // Post the verified capture first. The journal reference is unique, so if
+  // the following database update fails, a retry will safely reuse this entry.
+  await postPaymentToEscrow({
+    paymentId: payment.id,
+    amountMinor: Number(payment.amount_minor),
+    currencyCode: payment.currency_code
+  });
+
   const committed = await sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
   }, async (transaction) => {
@@ -182,15 +190,6 @@ const verifyAndRecordPayment = async ({ reference, userId = null }) => {
       order_status: expired ? 'PAYMENT_REVIEW' : 'CONFIRMED'
     }, { transaction });
     return { payment: lockedPayment, order: lockedOrder, expired };
-  });
-
-  // The ledger reference is unique, so callback and webhook retries cannot post
-  // the same successful payment twice. Retry verification repairs a prior
-  // database-success / ledger-failure split.
-  await postPaymentToEscrow({
-    paymentId: committed.payment.id,
-    amountMinor: Number(committed.payment.amount_minor),
-    currencyCode: committed.payment.currency_code
   });
 
   return {
