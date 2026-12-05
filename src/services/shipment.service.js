@@ -7,7 +7,7 @@ const { Order, Shipment, ShipmentCheckpoint, MerchantRelease } = require('../mod
 const aftership = require('../config/aftership');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
-const RETURN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const RETURN_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 
 const mapStatus = (tag) => ({
   Pending: 'PENDING',
