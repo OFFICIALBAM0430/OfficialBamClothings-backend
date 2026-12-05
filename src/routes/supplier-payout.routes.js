@@ -25,7 +25,7 @@ router.get('/admin', (req, res, next) => {
     message: 'Query validation failed.',
     errors: error.details.map((detail) => detail.message)
   });
-  req.query = value;
+  req.supplierPayoutQuery = value;
   return next();
 }, controller.list);
 
