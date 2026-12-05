@@ -3,6 +3,7 @@
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { NotificationOutbox, Notification } = require('../models');
+const { enqueueEmailNotification } = require('./email-notification-outbox.service');
 
 const enqueueNotification = async ({
   transaction, userId, type, title, message, data = {}, dedupeKey
@@ -13,7 +14,7 @@ const enqueueNotification = async ({
   if (!userId || !type || !title || !message || !dedupeKey) {
     throw new Error('userId, type, title, message and dedupeKey are required.');
   }
-  return NotificationOutbox.findOrCreate({
+  const result = await NotificationOutbox.findOrCreate({
     where: { dedupe_key: String(dedupeKey).slice(0, 180) },
     defaults: {
       user_id: userId,
@@ -27,6 +28,8 @@ const enqueueNotification = async ({
     },
     transaction
   });
+  await enqueueEmailNotification({ transaction, userId, type, title, message, data, dedupeKey });
+  return result;
 };
 
 const deliverNotificationOutbox = async ({ limit = 50, now = new Date() } = {}) => {
