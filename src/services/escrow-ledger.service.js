@@ -58,12 +58,28 @@ const postJournal = async ({ referenceType, referenceId, description, currencyCo
   }, async (transaction) => {
     const existing = await LedgerTransaction.findOne({
       where: { reference_type: referenceType, reference_id: String(referenceId) },
-      include: [{ model: LedgerEntry, as: 'entries' }],
+      include: [{
+        model: LedgerEntry,
+        as: 'entries',
+        include: [{ model: LedgerAccount, as: 'account', attributes: ['account_code'] }]
+      }],
       transaction,
       lock: transaction.LOCK.UPDATE
     });
     if (existing) {
-      if (existing.currency_code !== currencyCode) throw fail(409, 'Journal reference already exists with a different currency.');
+      if (existing.currency_code !== currencyCode || existing.status !== 'POSTED') {
+        throw fail(409, 'Journal reference already exists with a different currency or invalid status.');
+      }
+      const expectedFingerprint = normalized
+        .map((entry) => `${entry.accountCode}:${entry.entryType}:${entry.amountMinor}`)
+        .sort();
+      const actualFingerprint = (existing.entries || [])
+        .map((entry) => `${entry.account && entry.account.account_code}:${entry.entry_type}:${Number(entry.amount_minor)}`)
+        .sort();
+      if (expectedFingerprint.length !== actualFingerprint.length ||
+          expectedFingerprint.some((entry, index) => entry !== actualFingerprint[index])) {
+        throw fail(409, 'Journal reference already exists with different ledger entries. Manual financial review is required.');
+      }
       return { transaction: existing, alreadyPosted: true };
     }
 
