@@ -5,6 +5,7 @@ const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { User, Order, Payment, Refund, MerchantRelease, LedgerTransaction, RefundReconciliationEvent } = require('../models');
 const { refundFromEscrow, refundFromMerchantPayable } = require('./escrow-ledger.service');
+const { cancelUnsentSupplierPayoutsForRefund } = require('./supplier-payout.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const activeStatuses = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
@@ -149,34 +150,62 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
 };
 
 const finalizeProcessedRefund = async (refundId) => {
-  const refund = await Refund.findByPk(refundId, {
-    include: [{ model: Order, as: 'order' }, { model: Payment, as: 'payment' }]
-  });
-  if (!refund) throw fail(404, 'Refund record not found.');
-  if (refund.status === 'PROCESSED' && refund.completed_at) return refund;
-
-  // The unique journal reference makes webhook retries safe.
-  const releasedFunds = await MerchantRelease.findOne({ where: { order_id: refund.order_id } });
-  const reverseLedger = releasedFunds ? refundFromMerchantPayable : refundFromEscrow;
-  await reverseLedger({
-    refundId: refund.id,
-    amountMinor: Number(refund.amount_minor),
-    currencyCode: refund.currency_code
-  });
-
   return sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
   }, async (transaction) => {
-    const lockedRefund = await Refund.findByPk(refund.id, { transaction, lock: transaction.LOCK.UPDATE });
-    if (lockedRefund.completed_at) return lockedRefund;
-    await lockedRefund.update({ status: 'PROCESSED', provider_status: 'processed', processed_at: new Date(), completed_at: new Date() }, { transaction });
+    const lockedRefund = await Refund.findByPk(refundId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!lockedRefund) throw fail(404, 'Refund record not found.');
+    if (lockedRefund.status === 'PROCESSED' && lockedRefund.completed_at) return lockedRefund;
 
-    const order = await Order.findByPk(lockedRefund.order_id, { transaction, lock: transaction.LOCK.UPDATE });
+    const order = await Order.findByPk(lockedRefund.order_id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!order) throw fail(404, 'Refund order not found.');
+
+    const releasedFunds = await MerchantRelease.findOne({
+      where: { order_id: order.id },
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+
+    if (releasedFunds) {
+      // An approved payout remains an internal reservation until a transfer is sent.
+      // Return unsent reservations before debiting merchant payable for the refund.
+      await cancelUnsentSupplierPayoutsForRefund({ orderId: order.id }, { transaction });
+      await refundFromMerchantPayable({
+        refundId: lockedRefund.id,
+        amountMinor: Number(lockedRefund.amount_minor),
+        currencyCode: lockedRefund.currency_code
+      }, { transaction });
+    } else {
+      await refundFromEscrow({
+        refundId: lockedRefund.id,
+        amountMinor: Number(lockedRefund.amount_minor),
+        currencyCode: lockedRefund.currency_code
+      }, { transaction });
+    }
+
+    await lockedRefund.update({
+      status: 'PROCESSED',
+      provider_status: 'processed',
+      processed_at: new Date(),
+      completed_at: new Date()
+    }, { transaction });
+
     const paymentRefunds = await Refund.findAll({
       where: { payment_id: lockedRefund.payment_id, status: 'PROCESSED' },
-      transaction
+      transaction,
+      lock: transaction.LOCK.UPDATE
     });
-    const totalRefunded = paymentRefunds.reduce((sum, item) => sum + Number(item.amount_minor), 0) + (paymentRefunds.some((item) => String(item.id) === String(lockedRefund.id)) ? 0 : Number(lockedRefund.amount_minor));
+    const totalRefunded = paymentRefunds.reduce((sum, item) =>
+      sum + Number(item.amount_minor), 0
+    ) + (paymentRefunds.some((item) => String(item.id) === String(lockedRefund.id))
+      ? 0
+      : Number(lockedRefund.amount_minor));
     const payment = await Payment.findByPk(lockedRefund.payment_id, { transaction });
     const fullRefund = totalRefunded >= Number(payment.amount_minor);
     await order.update({
