@@ -81,4 +81,48 @@ const createRecipient = async ({ accountNumber, bankCode, accountName, currency 
   });
 };
 
-module.exports = { listBanks, resolveBankAccount, createRecipient };
+const initiateTransfer = async ({ amountMinor, recipientCode, reference, reason, currency = 'NGN' }) => {
+  if (!Number.isSafeInteger(Number(amountMinor)) || Number(amountMinor) <= 0) {
+    throw fail(400, 'Supplier transfer amount is invalid.');
+  }
+  if (!/^[a-z0-9_-]{16,50}$/.test(String(reference))) {
+    throw fail(400, 'Supplier transfer reference is invalid.');
+  }
+  return request('/transfer', {
+    method: 'POST',
+    body: JSON.stringify({
+      source: 'balance',
+      amount: Number(amountMinor),
+      recipient: String(recipientCode),
+      reference: String(reference),
+      reason: String(reason).slice(0, 100),
+      currency: String(currency).toUpperCase()
+    })
+  });
+};
+
+const finalizeTransfer = async ({ transferCode, otp }) => {
+  if (!/^TRF_[A-Za-z0-9]+$/.test(String(transferCode)) || !/^\\d{4,10}$/.test(String(otp))) {
+    throw fail(400, 'A valid transfer code and OTP are required.');
+  }
+  return request('/transfer/finalize_transfer', {
+    method: 'POST',
+    body: JSON.stringify({ transfer_code: transferCode, otp: String(otp) })
+  });
+};
+
+const verifyTransfer = async ({ reference }) => {
+  if (!/^[a-z0-9_-]{16,50}$/.test(String(reference))) {
+    throw fail(400, 'Supplier transfer reference is invalid.');
+  }
+  return request(`/transfer/verify/${encodeURIComponent(reference)}`, { method: 'GET' });
+};
+
+module.exports = {
+  listBanks,
+  resolveBankAccount,
+  createRecipient,
+  initiateTransfer,
+  finalizeTransfer,
+  verifyTransfer
+};
