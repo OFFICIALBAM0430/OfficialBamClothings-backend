@@ -42,3 +42,6 @@ The webhook handles `refund.pending`, `refund.processing`, `refund.needs-attenti
 
 ## Important
 This is a payment-provider refund workflow and internal escrow-style accounting. It is not a regulated escrow service or a guarantee of segregated funds. Real refund availability depends on the merchant's Paystack balance, transaction eligibility, channel and Paystack's processing rules.
+
+
+Ledger safety: source-account balances are checked inside the same serializable database transaction as the journal. The source ledger account row is locked before its entries are read, and account locks are acquired in a stable account-code order. If a provider-confirmed refund cannot be matched by a sufficient internal source balance, the journal is not posted and the refund remains locally in `PROCESSING` with provider status preserved for reconciliation. It must not be marked complete until the matching ledger reversal commits. This is an internal accounting safeguard; it does not create segregated bank funds or guarantee that Paystack can fund a refund.
