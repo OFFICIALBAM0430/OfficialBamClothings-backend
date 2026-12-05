@@ -27,6 +27,7 @@ const FinancialAuditOutbox = require('./financialAuditOutbox');
 const Notification = require('./notification');
 const NotificationOutbox = require('./notificationOutbox');
 const EmailNotificationOutbox = require('./emailNotificationOutbox');
+const NotificationPreference = require('./notificationPreference');
 const LedgerAccount = require('./ledgerAccount');
 const LedgerTransaction = require('./ledgerTransaction');
 const LedgerEntry = require('./ledgerEntry');
@@ -150,6 +151,8 @@ User.hasMany(FinancialAuditLog, { foreignKey: 'admin_user_id', as: 'financialAud
 User.hasMany(Notification, { foreignKey: 'user_id', as: 'notifications' });
 User.hasMany(NotificationOutbox, { foreignKey: 'user_id', as: 'notificationOutboxEvents' });
 User.hasMany(EmailNotificationOutbox, { foreignKey: 'user_id', as: 'emailNotificationOutboxEvents' });
+User.hasOne(NotificationPreference, { foreignKey: 'user_id', as: 'notificationPreferences' });
+NotificationPreference.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 EmailNotificationOutbox.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 NotificationOutbox.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 Notification.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
@@ -199,6 +202,7 @@ module.exports = {
   Notification,
   NotificationOutbox,
   EmailNotificationOutbox,
+  NotificationPreference,
   LedgerAccount,
   LedgerTransaction,
   LedgerEntry,
