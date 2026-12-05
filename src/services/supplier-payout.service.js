@@ -5,6 +5,7 @@ const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { Order, OrderItem, Payment, Refund, MerchantRelease, Supplier, SupplierPayout, SupplierPayoutDestination, User } = require('../models');
 const { reserveSupplierPayout, releaseSupplierPayoutReservation } = require('./escrow-ledger.service');
+const { enqueueFinancialAudit } = require('./financial-audit-outbox.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ACTIVE_REFUND_STATUSES = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
@@ -96,6 +97,7 @@ const createSupplierPayoutRequest = async ({ orderId, supplierId, adminUserId })
       status: 'PENDING_APPROVAL',
       requested_by: adminUserId
     }, { transaction });
+    await enqueueFinancialAudit({ transaction, adminUserId, action: 'SUPPLIER_PAYOUT_REQUEST_CREATED', entityType: 'SUPPLIER_PAYOUT', entityId: payout.id, metadata: { status: payout.status, amount_minor: payout.amount_minor, currency_code: payout.currency_code } });
 
     return payout;
   });
@@ -164,6 +166,7 @@ const approveSupplierPayout = async ({ payoutId, adminUserId, approvalNote = nul
       approval_note: approvalNote,
       approved_at: new Date()
     }, { transaction });
+    await enqueueFinancialAudit({ transaction, adminUserId, action: 'SUPPLIER_PAYOUT_APPROVED', entityType: 'SUPPLIER_PAYOUT', entityId: payout.id, metadata: { status: payout.status, amount_minor: payout.amount_minor, currency_code: payout.currency_code } });
     return payout;
   });
 };
@@ -185,6 +188,7 @@ const rejectSupplierPayout = async ({ payoutId, adminUserId, rejectionReason }) 
       rejection_reason: rejectionReason,
       rejected_at: new Date()
     }, { transaction });
+    await enqueueFinancialAudit({ transaction, adminUserId, action: 'SUPPLIER_PAYOUT_REJECTED', entityType: 'SUPPLIER_PAYOUT', entityId: payout.id, metadata: { status: payout.status, reason_code: 'ADMIN_REJECTION' } });
     return payout;
   });
 };
