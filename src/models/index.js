@@ -13,6 +13,15 @@ const InventoryMovement = require('./inventoryMovement');
 const StockReservation = require('./stockReservation');
 const EmailVerificationToken = require('./emailVerificationToken');
 const AuthSession = require('./authSession');
+const Cart = require('./cart');
+const CartItem = require('./cartItem');
+const Order = require('./order');
+const OrderItem = require('./orderItem');
+const Payment = require('./payment');
+const Refund = require('./refund');
+const LedgerAccount = require('./ledgerAccount');
+const LedgerTransaction = require('./ledgerTransaction');
+const LedgerEntry = require('./ledgerEntry');
 
 // Identity relationships
 Role.hasMany(User, { foreignKey: 'role_id', as: 'users' });
@@ -63,6 +72,39 @@ EmailVerificationToken.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 User.hasMany(AuthSession, { foreignKey: 'user_id', as: 'authSessions' });
 AuthSession.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 
+// Cart, order and payment relationships
+User.hasOne(Cart, { foreignKey: 'user_id', as: 'cart' });
+Cart.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+Cart.hasMany(CartItem, { foreignKey: 'cart_id', as: 'items', onDelete: 'CASCADE' });
+CartItem.belongsTo(Cart, { foreignKey: 'cart_id', as: 'cart' });
+ProductVariant.hasMany(CartItem, { foreignKey: 'variant_id', as: 'cartItems' });
+CartItem.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant' });
+
+User.hasMany(Order, { foreignKey: 'user_id', as: 'orders' });
+Order.belongsTo(User, { foreignKey: 'user_id', as: 'customer' });
+Order.hasMany(OrderItem, { foreignKey: 'order_id', as: 'items' });
+OrderItem.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+Order.hasMany(Payment, { foreignKey: 'order_id', as: 'payments' });
+Payment.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+Order.hasMany(Refund, { foreignKey: 'order_id', as: 'refunds' });
+Refund.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+Payment.hasMany(Refund, { foreignKey: 'payment_id', as: 'refunds' });
+Refund.belongsTo(Payment, { foreignKey: 'payment_id', as: 'payment' });
+Product.hasMany(OrderItem, { foreignKey: 'product_id', as: 'orderItems' });
+OrderItem.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
+ProductVariant.hasMany(OrderItem, { foreignKey: 'variant_id', as: 'orderItems' });
+OrderItem.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant' });
+Inventory.hasMany(OrderItem, { foreignKey: 'inventory_id', as: 'orderItems' });
+OrderItem.belongsTo(Inventory, { foreignKey: 'inventory_id', as: 'inventory' });
+StockReservation.hasOne(OrderItem, { foreignKey: 'stock_reservation_id', as: 'orderItem' });
+OrderItem.belongsTo(StockReservation, { foreignKey: 'stock_reservation_id', as: 'stockReservation' });
+Supplier.hasMany(OrderItem, { foreignKey: 'supplier_id', as: 'orderItems' });
+OrderItem.belongsTo(Supplier, { foreignKey: 'supplier_id', as: 'supplier' });
+LedgerTransaction.hasMany(LedgerEntry, { foreignKey: 'transaction_id', as: 'entries' });
+LedgerEntry.belongsTo(LedgerTransaction, { foreignKey: 'transaction_id', as: 'transaction' });
+LedgerAccount.hasMany(LedgerEntry, { foreignKey: 'account_id', as: 'entries' });
+LedgerEntry.belongsTo(LedgerAccount, { foreignKey: 'account_id', as: 'account' });
+
 module.exports = {
   Role,
   User,
@@ -78,5 +120,14 @@ module.exports = {
   InventoryMovement,
   StockReservation,
   EmailVerificationToken,
-  AuthSession
+  AuthSession,
+  Cart,
+  CartItem,
+  Order,
+  OrderItem,
+  Payment,
+  Refund,
+  LedgerAccount,
+  LedgerTransaction,
+  LedgerEntry
 };
