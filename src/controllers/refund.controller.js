@@ -15,7 +15,10 @@ const requestRefund = async (req, res, next) => {
       message: 'Refund request submitted to Paystack. The refund is not complete until Paystack confirms it as processed.',
       data: refund
     });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    await recordFinancialAudit({ req, action: 'REFUND_REQUEST_FAILED', entityType: 'ORDER', entityId: req.validatedParams.orderId, outcome: 'FAILURE', metadata: { reason_code: Number.isInteger(error.statusCode) ? `HTTP_${error.statusCode}` : 'INTERNAL_ERROR' } });
+    return next(error);
+  }
 };
 
 const listOrderRefunds = async (req, res, next) => {
@@ -37,7 +40,10 @@ const reconcile = async (req, res, next) => {
     });
     await recordFinancialAudit({ req, action: 'REFUND_RECONCILED', entityType: 'REFUND', entityId: req.validatedParams.refundId, metadata: { status: result.status, provider_status: result.provider_status } });
     return res.status(200).json({ success: true, data: result });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    await recordFinancialAudit({ req, action: 'REFUND_RECONCILIATION_FAILED', entityType: 'REFUND', entityId: req.validatedParams.refundId, outcome: 'FAILURE', metadata: { reason_code: Number.isInteger(error.statusCode) ? `HTTP_${error.statusCode}` : 'INTERNAL_ERROR' } });
+    return next(error);
+  }
 };
 
 const listAdminExceptions = async (req, res, next) => {
@@ -61,7 +67,10 @@ const retryWithCustomerDetails = async (req, res, next) => {
       message: 'Paystack accepted the refund retry. The refund remains pending until Paystack confirms it as processed.',
       data: result
     });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    await recordFinancialAudit({ req, action: 'REFUND_RETRY_FAILED', entityType: 'REFUND', entityId: req.validatedParams.refundId, outcome: 'FAILURE', metadata: { reason_code: Number.isInteger(error.statusCode) ? `HTTP_${error.statusCode}` : 'INTERNAL_ERROR' } });
+    return next(error);
+  }
 };
 
 const listReconciliationEvents = async (req, res, next) => {
