@@ -1,0 +1,13 @@
+'use strict';
+
+const express = require('express');
+const controller = require('../controllers/financial-reconciliation.controller');
+const { authenticate, authorize } = require('../middleware/auth.middleware');
+
+const router = express.Router();
+const adminOnly = [authenticate, authorize('ADMIN', 'SUPER_ADMIN')];
+
+router.get('/admin/summary', ...adminOnly, controller.summary);
+router.get('/admin/ledger-transactions', ...adminOnly, controller.transactions);
+
+module.exports = router;
