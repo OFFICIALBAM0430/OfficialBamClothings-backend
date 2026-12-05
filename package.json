@@ -34,7 +34,7 @@
     "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
-    "jest": "30.5.2",
+    "jest": "30.5.1",
     "nodemon": "3.1.11",
     "sequelize-cli": "6.6.2",
     "supertest": "^7.3.2"
@@ -42,6 +42,6 @@
   "overrides": {
     "uuid": "11.1.1",
     "glob": "14.0.6",
-    "minimatch": "11.0.8"
+    "minimatch": "11.0.10"
   }
 }
