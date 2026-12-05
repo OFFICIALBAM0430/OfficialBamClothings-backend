@@ -29,5 +29,6 @@ router.post('/resend-verification', verificationLimiter, validate(resendVerifica
 router.post('/login', loginLimiter, validate(loginSchema), controller.login);
 router.post('/refresh', refreshLimiter, validate(refreshTokenSchema), controller.refresh);
 router.post('/logout', authenticate, controller.logout);
+router.post('/logout-all', authenticate, controller.logoutAll);
 
 module.exports = router;
