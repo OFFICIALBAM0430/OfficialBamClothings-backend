@@ -350,13 +350,17 @@ const reconcileRefundAsAdmin = async ({ refundId, adminUserId }) => {
     });
     return { ...result, refund: latestRefund || (result && result.refund) };
   } catch (error) {
+    const latestRefund = await Refund.findByPk(refundId);
+    const providerConfirmedProcessed = String(latestRefund && latestRefund.provider_status || '').toLowerCase() === 'processed';
     await RefundReconciliationEvent.create({
       refund_id: refundId,
       admin_user_id: adminUserId,
       action: 'RECONCILE',
-      outcome: 'FAILED',
-      provider_status: existingRefund.provider_status,
-      details: String(error.message || 'Reconciliation failed').slice(0, 2000)
+      outcome: providerConfirmedProcessed ? 'PENDING' : 'FAILED',
+      provider_status: latestRefund ? latestRefund.provider_status : existingRefund.provider_status,
+      details: providerConfirmedProcessed
+        ? 'Paystack confirms the refund as processed, but local ledger finalization remains pending and requires attention.'
+        : String(error.message || 'Reconciliation failed').slice(0, 2000)
     });
     throw error;
   }
@@ -414,13 +418,17 @@ const retryRefundWithCustomerDetails = async ({ refundId, adminUserId, accountDe
     });
     return { ...result, refund: latestRefund || result.refund };
   } catch (error) {
+    const latestRefund = await Refund.findByPk(refundId);
+    const providerConfirmedProcessed = String(latestRefund && latestRefund.provider_status || '').toLowerCase() === 'processed';
     await RefundReconciliationEvent.create({
       refund_id: refundId,
       admin_user_id: adminUserId,
       action: 'RETRY_WITH_CUSTOMER_DETAILS',
-      outcome: 'FAILED',
-      provider_status: refund.provider_status,
-      details: 'Customer-detail retry did not complete. Bank details were not stored in the application audit log.'
+      outcome: providerConfirmedProcessed ? 'PENDING' : 'FAILED',
+      provider_status: latestRefund ? latestRefund.provider_status : refund.provider_status,
+      details: providerConfirmedProcessed
+        ? 'Paystack confirms the refund as processed, but local ledger finalization remains pending. Bank details were not stored in the application audit log.'
+        : 'Customer-detail retry did not complete. Bank details were not stored in the application audit log.'
     });
     throw error;
   }
