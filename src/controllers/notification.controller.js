@@ -1,6 +1,7 @@
 'use strict';
 
 const service = require('../services/notification.service');
+const preferenceService = require('../services/notification-preference.service');
 
 const list = async (req, res, next) => {
   try {
@@ -34,4 +35,18 @@ const unreadCount = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { list, markRead, markAllRead, unreadCount };
+const getPreferences = async (req, res, next) => {
+  try {
+    const data = await preferenceService.getNotificationPreferences(req.user.id);
+    return res.status(200).json({ success: true, data });
+  } catch (error) { return next(error); }
+};
+
+const updatePreferences = async (req, res, next) => {
+  try {
+    const data = await preferenceService.updateNotificationPreferences(req.user.id, req.body || {});
+    return res.status(200).json({ success: true, message: 'Notification preferences updated.', data });
+  } catch (error) { return next(error); }
+};
+
+module.exports = { list, markRead, markAllRead, unreadCount, getPreferences, updatePreferences };
