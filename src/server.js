@@ -3,6 +3,7 @@ const app = require('./app');
 const { connectDatabase } = require('./config/database');
 const { startOrderExpiryJob } = require('./jobs/expire-orders.job');
 const { startMerchantReleaseJob } = require('./jobs/merchant-release.job');
+const { startRefundFinalizationRecoveryJob } = require('./jobs/refund-finalization-recovery.job');
 const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
@@ -14,6 +15,7 @@ const startServer = async () => {
     });
     startOrderExpiryJob();
     startMerchantReleaseJob();
+    startRefundFinalizationRecoveryJob();
     process.on('unhandledRejection', (error) => {
       console.error('Unhandled Rejection:', error);
       server.close(() => {
