@@ -55,6 +55,12 @@ ProductImage.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant'
 Supplier.hasMany(SupplierProduct, { foreignKey: 'supplier_id', as: 'supplierProducts' });
 Supplier.hasMany(SupplierPayout, { foreignKey: 'supplier_id', as: 'payouts' });
 SupplierPayout.belongsTo(Supplier, { foreignKey: 'supplier_id', as: 'supplier' });
+User.hasMany(SupplierPayout, { foreignKey: 'requested_by', as: 'requestedSupplierPayouts' });
+User.hasMany(SupplierPayout, { foreignKey: 'approved_by', as: 'approvedSupplierPayouts' });
+User.hasMany(SupplierPayout, { foreignKey: 'rejected_by', as: 'rejectedSupplierPayouts' });
+SupplierPayout.belongsTo(User, { foreignKey: 'requested_by', as: 'requestingAdmin' });
+SupplierPayout.belongsTo(User, { foreignKey: 'approved_by', as: 'approvingAdmin' });
+SupplierPayout.belongsTo(User, { foreignKey: 'rejected_by', as: 'rejectingAdmin' });
 SupplierProduct.belongsTo(Supplier, { foreignKey: 'supplier_id', as: 'supplier' });
 ProductVariant.hasMany(SupplierProduct, { foreignKey: 'variant_id', as: 'supplierProducts' });
 SupplierProduct.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant' });
