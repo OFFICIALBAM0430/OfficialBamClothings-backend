@@ -95,6 +95,26 @@ describe('refund and supplier payout interaction', () => {
     expect(refund.completed_at).toBeTruthy();
   });
 
+  test('locks the order before locking the refund during finalization', async () => {
+    await handleProviderRefundEvent({
+      refund_reference: 'OBC-RF-41-LOCK-ORDER-FIRST',
+      amount: 25000,
+      currency: 'NGN',
+      status: 'processed',
+      id: 9003
+    });
+
+    expect(Refund.findByPk).toHaveBeenCalledTimes(2);
+    expect(Order.findByPk).toHaveBeenCalled();
+    const lockedRefundCallOrder = Refund.findByPk.mock.invocationCallOrder[1];
+    const orderLockCallOrder = Order.findByPk.mock.invocationCallOrder[0];
+    expect(orderLockCallOrder).toBeLessThan(lockedRefundCallOrder);
+    expect(Order.findByPk).toHaveBeenCalledWith(41, expect.objectContaining({
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    }));
+  });
+
   test('blocks new customer refund requests while supplier transfer is in progress or paid', async () => {
     SupplierPayout.findOne.mockResolvedValue({
       id: 77,
