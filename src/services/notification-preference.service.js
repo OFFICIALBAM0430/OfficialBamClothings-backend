@@ -17,6 +17,12 @@ const getNotificationPreferences = async (userId) => {
 
 const updateNotificationPreferences = async (userId, updates) => {
   const allowed = {};
+  const unsupported = Object.keys(updates || {}).filter((key) => key !== 'email_shipping_updates');
+  if (unsupported.length > 0) {
+    const error = new Error('One or more notification preference fields are not supported.');
+    error.statusCode = 400;
+    throw error;
+  }
   if (Object.prototype.hasOwnProperty.call(updates, 'email_shipping_updates')) {
     if (typeof updates.email_shipping_updates !== 'boolean') {
       const error = new Error('email_shipping_updates must be a boolean.');
