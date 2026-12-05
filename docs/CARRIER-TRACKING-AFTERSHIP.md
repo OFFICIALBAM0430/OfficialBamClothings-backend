@@ -36,7 +36,7 @@ Configure the AfterShip webhook URL as:
 Select tracking update events. The endpoint verifies the `aftership-hmac-sha256` signature against the exact raw request body using `AFTERSHIP_WEBHOOK_SECRET`. Duplicate checkpoint hashes are ignored.
 
 ## Delivery and return policy
-For orders with multiple shipments, the order is considered delivered only when every shipment has a `Delivered` carrier status. The seven-day (168-hour) return window starts from the latest confirmed shipment delivery timestamp. Label creation, information received, transit, out-for-delivery, exception, or failed statuses never start the return window.
+For orders with multiple shipments, the order is considered delivered only when every shipment has a `Delivered` carrier status. The two-day (48-hour) return window starts from the latest confirmed shipment delivery timestamp. Label creation, information received, transit, out-for-delivery, exception, or failed statuses never start the return window.
 
 The existing admin delivery-confirmation endpoint remains available as a documented manual exception. Carrier delivery is not guaranteed proof that the customer personally received the parcel; configure signature/proof-of-delivery options with the carrier where appropriate.
 
