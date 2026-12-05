@@ -31,6 +31,8 @@ const { cancelUnsentSupplierPayoutsForRefund } = require('../services/supplier-p
 const { handleProviderRefundEvent } = require('../services/refund.service');
 
 const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+const originalFetch = global.fetch;
+const originalPaystackSecret = process.env.PAYSTACK_SECRET_KEY;
 
 const setupTransaction = () => {
   sequelize.transaction.mockImplementation(async (...args) => {
@@ -51,6 +53,12 @@ const makeRefund = () => ({
 });
 
 let refund;
+
+afterEach(() => {
+  global.fetch = originalFetch;
+  if (originalPaystackSecret === undefined) delete process.env.PAYSTACK_SECRET_KEY;
+  else process.env.PAYSTACK_SECRET_KEY = originalPaystackSecret;
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
