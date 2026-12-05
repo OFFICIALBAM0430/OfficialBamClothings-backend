@@ -362,6 +362,68 @@ const reconcileRefundAsAdmin = async ({ refundId, adminUserId }) => {
   }
 };
 
+
+const retryRefundWithCustomerDetails = async ({ refundId, adminUserId, accountDetails }) => {
+  const refund = await Refund.findByPk(refundId);
+  if (!refund) throw fail(404, 'Refund not found.');
+  if (String(refund.provider_status || '').toLowerCase() !== 'needs-attention' &&
+      refund.status !== 'NEEDS_ATTENTION') {
+    throw fail(409, 'Paystack only allows customer bank-detail retry when the refund status is needs-attention.');
+  }
+  if (!refund.provider_refund_id || !/^\\d+$/.test(String(refund.provider_refund_id))) {
+    throw fail(409, 'The Paystack refund ID is missing. Reconcile the refund before retrying it.');
+  }
+  if (!accountDetails || String(accountDetails.currency || '').toUpperCase() !== refund.currency_code) {
+    throw fail(400, 'The customer bank account currency must match the original payment currency.');
+  }
+
+  try {
+    const providerRefund = await paystackRequest(
+      `/refund/retry_with_customer_details/${encodeURIComponent(refund.provider_refund_id)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          refund_account_details: {
+            currency: refund.currency_code,
+            account_number: accountDetails.account_number,
+            bank_id: String(accountDetails.bank_id)
+          }
+        })
+      }
+    );
+    const result = await handleProviderRefundEvent({
+      refund_reference: refund.provider_reference,
+      amount: providerRefund.amount,
+      currency: providerRefund.currency,
+      status: providerRefund.status,
+      id: providerRefund.id
+    });
+    const latestRefund = await Refund.findByPk(refundId);
+    const resolved = latestRefund && latestRefund.status === 'PROCESSED' && latestRefund.completed_at;
+    await RefundReconciliationEvent.create({
+      refund_id: refundId,
+      admin_user_id: adminUserId,
+      action: 'RETRY_WITH_CUSTOMER_DETAILS',
+      outcome: resolved ? 'RESOLVED' : 'PENDING',
+      provider_status: latestRefund ? latestRefund.provider_status : null,
+      details: resolved
+        ? 'Paystack accepted the customer-detail retry and the refund ledger finalization completed.'
+        : 'Paystack accepted the customer-detail retry; the refund is still awaiting final processing.'
+    });
+    return { ...result, refund: latestRefund || result.refund };
+  } catch (error) {
+    await RefundReconciliationEvent.create({
+      refund_id: refundId,
+      admin_user_id: adminUserId,
+      action: 'RETRY_WITH_CUSTOMER_DETAILS',
+      outcome: 'FAILED',
+      provider_status: refund.provider_status,
+      details: 'Customer-detail retry did not complete. Bank details were not stored in the application audit log.'
+    });
+    throw error;
+  }
+};
+
 const listRefundReconciliationEvents = async ({ refundId, limit = 20 }) => {
   return RefundReconciliationEvent.findAll({
     where: { refund_id: refundId },
@@ -372,4 +434,4 @@ const listRefundReconciliationEvents = async ({ refundId, limit = 20 }) => {
   });
 };
 
-module.exports = { requestRefund, handleProviderRefundEvent, reconcileRefund, listOrderRefunds, listAdminRefundExceptions, reconcileRefundAsAdmin, listRefundReconciliationEvents };
+module.exports = { requestRefund, handleProviderRefundEvent, reconcileRefund, listOrderRefunds, listAdminRefundExceptions, reconcileRefundAsAdmin, retryRefundWithCustomerDetails, listRefundReconciliationEvents };
