@@ -42,7 +42,10 @@ const register = async (req, res, next) => {
       message: 'Paystack recipient created. A different administrator must verify this destination before it can be used for supplier payouts.',
       data
     });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    await recordFinancialAudit({ req, action: 'SUPPLIER_BANK_DESTINATION_REGISTRATION_FAILED', entityType: 'SUPPLIER', entityId: req.params.supplierId, outcome: 'FAILURE', metadata: { reason_code: Number.isInteger(error.statusCode) ? `HTTP_${error.statusCode}` : 'INTERNAL_ERROR' } });
+    return next(error);
+  }
 };
 
 const list = async (req, res, next) => {
@@ -64,7 +67,10 @@ const verify = async (req, res, next) => {
       message: 'Supplier bank destination verified. It is eligible for a separately approved payout; no transfer has been initiated.',
       data
     });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    await recordFinancialAudit({ req, action: 'SUPPLIER_BANK_DESTINATION_VERIFICATION_FAILED', entityType: 'SUPPLIER_BANK_DESTINATION', entityId: req.params.destinationId, outcome: 'FAILURE', metadata: { reason_code: Number.isInteger(error.statusCode) ? `HTTP_${error.statusCode}` : 'INTERNAL_ERROR' } });
+    return next(error);
+  }
 };
 
 const revoke = async (req, res, next) => {
@@ -76,7 +82,10 @@ const revoke = async (req, res, next) => {
     });
     await recordFinancialAudit({ req, action: 'SUPPLIER_BANK_DESTINATION_REVOKED', entityType: 'SUPPLIER_BANK_DESTINATION', entityId: data.id, metadata: { status: data.status, reason_code: 'ADMIN_REVOKED' } });
     return res.status(200).json({ success: true, message: 'Supplier bank destination revoked.', data });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    await recordFinancialAudit({ req, action: 'SUPPLIER_BANK_DESTINATION_REVOCATION_FAILED', entityType: 'SUPPLIER_BANK_DESTINATION', entityId: req.params.destinationId, outcome: 'FAILURE', metadata: { reason_code: Number.isInteger(error.statusCode) ? `HTTP_${error.statusCode}` : 'INTERNAL_ERROR' } });
+    return next(error);
+  }
 };
 
 module.exports = { banks, resolve, register, list, verify, revoke };
