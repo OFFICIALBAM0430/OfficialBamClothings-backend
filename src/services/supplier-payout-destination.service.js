@@ -27,42 +27,52 @@ const resolveSupplierBankAccount = async ({ supplierId, accountNumber, bankCode,
 const registerSupplierBankDestination = async ({
   supplierId, accountNumber, bankCode, confirmedAccountName, adminUserId, currency = 'NGN'
 }) => {
+  const supplier = await Supplier.findByPk(supplierId);
+  if (!supplier || supplier.status !== 'ACTIVE') throw fail(404, 'Active supplier not found.');
+  const existing = await SupplierPayoutDestination.findOne({
+    where: {
+      supplier_id: supplier.id,
+      status: { [Op.in]: ['PENDING_VERIFICATION', 'ACTIVE'] }
+    }
+  });
+  if (existing) throw fail(409, 'This supplier already has a pending or active payout destination. Revoke it before registering a replacement.');
+
+  // Provider calls stay outside database transactions to avoid holding row locks
+  // while waiting on Paystack. The database is rechecked before the recipient is saved.
+  const resolved = await paystack.resolveBankAccount({ accountNumber, bankCode, currency });
+  if (normalizeName(resolved.account_name) !== normalizeName(confirmedAccountName)) {
+    throw fail(409, 'The confirmed account name does not match Paystack. Resolve the account again and confirm the exact returned name.');
+  }
+  const recipient = await paystack.createRecipient({
+    accountNumber,
+    bankCode,
+    accountName: resolved.account_name,
+    currency,
+    supplierName: supplier.name
+  });
+  if (!recipient.recipient_code || recipient.active !== true) {
+    throw fail(502, 'Paystack did not return an active transfer recipient. No destination was saved.');
+  }
+  const details = recipient.details || {};
   return sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
   }, async (transaction) => {
-    const supplier = await Supplier.findByPk(supplierId, { transaction, lock: transaction.LOCK.UPDATE });
-    if (!supplier || supplier.status !== 'ACTIVE') throw fail(404, 'Active supplier not found.');
-    const existing = await SupplierPayoutDestination.findOne({
+    const lockedSupplier = await Supplier.findByPk(supplierId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!lockedSupplier || lockedSupplier.status !== 'ACTIVE') throw fail(409, 'Supplier status changed during recipient registration.');
+    const activeOrPending = await SupplierPayoutDestination.findOne({
       where: {
-        supplier_id: supplier.id,
+        supplier_id: supplierId,
         status: { [Op.in]: ['PENDING_VERIFICATION', 'ACTIVE'] }
       },
       transaction,
       lock: transaction.LOCK.UPDATE
     });
-    if (existing) throw fail(409, 'This supplier already has a pending or active payout destination. Revoke it before registering a replacement.');
-
-    // Resolve again server-side; never trust the account name supplied by the client.
-    const resolved = await paystack.resolveBankAccount({ accountNumber, bankCode, currency });
-    if (normalizeName(resolved.account_name) !== normalizeName(confirmedAccountName)) {
-      throw fail(409, 'The confirmed account name does not match Paystack. Resolve the account again and confirm the exact returned name.');
-    }
-    const recipient = await paystack.createRecipient({
-      accountNumber,
-      bankCode,
-      accountName: resolved.account_name,
-      currency,
-      supplierName: supplier.name
-    });
-    if (!recipient.recipient_code || recipient.active !== true) {
-      throw fail(502, 'Paystack did not return an active transfer recipient. No destination was saved.');
-    }
-    const details = recipient.details || {};
-    const saved = await SupplierPayoutDestination.create({
-      supplier_id: supplier.id,
+    if (activeOrPending) throw fail(409, 'A payout destination was registered concurrently. Review it before trying again.');
+    return SupplierPayoutDestination.create({
+      supplier_id: supplierId,
       provider: 'PAYSTACK',
       recipient_code: recipient.recipient_code,
-      recipient_name: recipient.name || supplier.name,
+      recipient_name: recipient.name || lockedSupplier.name,
       account_name: resolved.account_name,
       account_number_last4: resolved.account_number_last4,
       bank_code: String(bankCode),
@@ -71,7 +81,6 @@ const registerSupplierBankDestination = async ({
       status: 'PENDING_VERIFICATION',
       created_by: adminUserId
     }, { transaction });
-    return saved;
   });
 };
 
