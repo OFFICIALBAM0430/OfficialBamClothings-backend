@@ -1,0 +1,200 @@
+'use strict';
+
+const crypto = require('crypto');
+const { Transaction } = require('sequelize');
+const { sequelize } = require('../config/database');
+const {
+  Cart, CartItem, Product, ProductVariant, Address, Inventory, InventoryLocation,
+  Supplier, SupplierProduct, StockReservation, Order, OrderItem, ShippingQuote
+} = require('../models');
+const { getActiveQuote } = require('./shipping.service');
+
+const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const safeMinor = (value, label) => {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < 0) throw fail(409, `Invalid ${label}; contact support.`);
+  return number;
+};
+const addressSnapshot = (address) => ({
+  recipient_name: address.recipient_name,
+  phone: address.phone,
+  country_code: address.country_code,
+  country: address.country,
+  state: address.state,
+  city: address.city,
+  postal_code: address.postal_code,
+  address_line_1: address.address_line_1,
+  address_line_2: address.address_line_2,
+  delivery_instructions: address.delivery_instructions
+});
+
+const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, idempotencyKey }) => {
+  if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length < 8 || idempotencyKey.trim().length > 100) {
+    throw fail(400, 'A unique Idempotency-Key header between 8 and 100 characters is required.');
+  }
+
+  return sequelize.transaction({
+    isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
+  }, async (transaction) => {
+    const existing = await Order.findOne({
+      where: { user_id: userId, idempotency_key: idempotencyKey.trim() },
+      include: [{ model: OrderItem, as: 'items' }],
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (existing) return { order: existing, alreadyCreated: true };
+
+    const cart = await Cart.findOne({
+      where: { user_id: userId, status: 'ACTIVE' },
+      include: [{
+        model: CartItem,
+        as: 'items',
+        include: [{
+          model: ProductVariant,
+          as: 'variant',
+          include: [{ model: Product, as: 'product' }]
+        }]
+      }],
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!cart || !cart.items.length) throw fail(400, 'Your cart is empty.');
+
+    const quote = await getActiveQuote({ userId, cartId: cart.id, quoteId: shippingQuoteId, transaction });
+    const shippingAddress = await Address.findOne({
+      where: { id: quote.shipping_address_id, user_id: userId },
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!shippingAddress) throw fail(409, 'The shipping address for this quote is no longer available.');
+    const billingAddress = billingAddressId
+      ? await Address.findOne({ where: { id: billingAddressId, user_id: userId }, transaction })
+      : null;
+    if (billingAddressId && !billingAddress) throw fail(404, 'Billing address not found.');
+
+    const currencyCodes = [...new Set(cart.items.map((item) => item.variant.currency_code))];
+    if (currencyCodes.length !== 1 || currencyCodes[0] !== quote.currency_code) {
+      throw fail(409, 'Cart currency changed after the shipping quote was created. Request a new quote.');
+    }
+
+    const lineItems = [];
+    let subtotal = 0;
+    for (const cartItem of cart.items) {
+      const variant = cartItem.variant;
+      const product = variant && variant.product;
+      if (!variant || variant.status !== 'ACTIVE' || !product || product.status !== 'ACTIVE') {
+        throw fail(409, 'Your cart contains a product or variant that is no longer available.');
+      }
+      const unitPrice = safeMinor(variant.price_minor, 'product price');
+      const lineTotal = safeMinor(unitPrice * cartItem.quantity, 'line total');
+      subtotal = safeMinor(subtotal + lineTotal, 'order subtotal');
+      lineItems.push({ cartItem, variant, product, unitPrice, lineTotal });
+    }
+    if (Number(quote.subtotal_minor) !== subtotal) {
+      throw fail(409, 'Product prices or cart quantities changed after the shipping quote. Request a new quote.');
+    }
+    const shippingMinor = safeMinor(quote.shipping_minor, 'shipping amount');
+    const totalMinor = safeMinor(subtotal + shippingMinor, 'order total');
+    const reservationMinutes = Math.min(60, Math.max(5, Number(process.env.ORDER_RESERVATION_MINUTES || 30)));
+    const reservationExpiresAt = new Date(Date.now() + reservationMinutes * 60 * 1000);
+
+    const order = await Order.create({
+      order_number: `OBC-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+      user_id: userId,
+      shipping_address: addressSnapshot(shippingAddress),
+      billing_address: billingAddress ? addressSnapshot(billingAddress) : null,
+      currency_code: quote.currency_code,
+      subtotal_minor: subtotal,
+      shipping_minor: shippingMinor,
+      discount_minor: 0,
+      total_minor: totalMinor,
+      order_status: 'PENDING_PAYMENT',
+      payment_status: 'UNPAID',
+      fulfilment_status: 'UNFULFILLED',
+      reservation_expires_at: reservationExpiresAt,
+      idempotency_key: idempotencyKey.trim()
+    }, { transaction });
+
+    for (const line of lineItems) {
+      const inventoryRows = await Inventory.findAll({
+        where: { variant_id: line.variant.id },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+        order: [['id', 'ASC']]
+      });
+      const sources = [];
+      for (const inventory of inventoryRows) {
+        const location = await InventoryLocation.findByPk(inventory.location_id, { transaction });
+        if (!location || !location.is_active) continue;
+        if (inventory.supplier_id === null) {
+          if (location.supplier_id === null) sources.push({ inventory, supplierId: null, fulfilmentSource: 'OWN_INVENTORY' });
+          continue;
+        }
+        if (String(location.supplier_id) !== String(inventory.supplier_id)) continue;
+        const supplier = await Supplier.findByPk(inventory.supplier_id, { transaction });
+        if (!supplier || supplier.status !== 'ACTIVE') continue;
+        const supplierProduct = await SupplierProduct.findOne({
+          where: { supplier_id: supplier.id, variant_id: line.variant.id, is_active: true },
+          transaction
+        });
+        if (supplierProduct) sources.push({ inventory, supplierId: supplier.id, fulfilmentSource: 'SUPPLIER' });
+      }
+      sources.sort((a, b) => {
+        if (a.supplierId === null && b.supplierId !== null) return -1;
+        if (a.supplierId !== null && b.supplierId === null) return 1;
+        return Number(a.inventory.id) - Number(b.inventory.id);
+      });
+
+      let remaining = line.cartItem.quantity;
+      for (const source of sources) {
+        if (remaining <= 0) break;
+        const available = source.inventory.quantity_on_hand - source.inventory.quantity_reserved;
+        if (available <= 0) continue;
+        const allocated = Math.min(available, remaining);
+        await source.inventory.update({
+          quantity_reserved: source.inventory.quantity_reserved + allocated
+        }, { transaction });
+        const reservation = await StockReservation.create({
+          inventory_id: source.inventory.id,
+          quantity: allocated,
+          reference_type: 'ORDER',
+          reference_id: String(order.id),
+          status: 'ACTIVE',
+          expires_at: reservationExpiresAt
+        }, { transaction });
+        await OrderItem.create({
+          order_id: order.id,
+          product_id: line.product.id,
+          variant_id: line.variant.id,
+          inventory_id: source.inventory.id,
+          stock_reservation_id: reservation.id,
+          supplier_id: source.supplierId,
+          product_name_snapshot: line.product.name,
+          sku_snapshot: line.variant.sku,
+          size_snapshot: line.variant.size,
+          color_snapshot: line.variant.color,
+          fulfilment_source: source.fulfilmentSource,
+          quantity: allocated,
+          unit_price_minor: line.unitPrice,
+          line_total_minor: safeMinor(line.unitPrice * allocated, 'allocated line total')
+        }, { transaction });
+        remaining -= allocated;
+      }
+      if (remaining > 0) {
+        throw fail(409, `Insufficient available stock for ${line.product.name}. Your order was not created; no stock was reserved.`);
+      }
+    }
+
+    await ShippingQuote.update({ status: 'CONSUMED' }, { where: { id: quote.id, status: 'ACTIVE' }, transaction });
+    await CartItem.destroy({ where: { cart_id: cart.id }, transaction });
+    await cart.update({ currency_code: null }, { transaction });
+
+    const savedOrder = await Order.findByPk(order.id, {
+      include: [{ model: OrderItem, as: 'items' }],
+      transaction
+    });
+    return { order: savedOrder, alreadyCreated: false };
+  });
+};
+
+module.exports = { createOrder };
