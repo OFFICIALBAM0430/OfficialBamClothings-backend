@@ -216,6 +216,17 @@ const handleProviderRefundEvent = async (eventData) => {
   return { ignored: false, refund };
 };
 
+const listOrderRefunds = async ({ orderId, userId, isAdmin = false }) => {
+  const order = await Order.findByPk(orderId);
+  if (!order) throw fail(404, 'Order not found.');
+  if (!isAdmin && String(order.user_id) !== String(userId)) throw fail(404, 'Order not found.');
+  return Refund.findAll({
+    where: { order_id: order.id },
+    attributes: ['id', 'amount_minor', 'currency_code', 'reason', 'status', 'provider_status', 'created_at', 'processed_at', 'completed_at'],
+    order: [['created_at', 'DESC']]
+  });
+};
+
 const reconcileRefund = async ({ refundId }) => {
   const refund = await Refund.findByPk(refundId);
   if (!refund) throw fail(404, 'Refund not found.');
@@ -236,4 +247,4 @@ const reconcileRefund = async ({ refundId }) => {
   });
 };
 
-module.exports = { requestRefund, handleProviderRefundEvent, reconcileRefund };
+module.exports = { requestRefund, handleProviderRefundEvent, reconcileRefund, listOrderRefunds };
