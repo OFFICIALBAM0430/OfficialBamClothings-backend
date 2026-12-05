@@ -39,6 +39,12 @@ const releaseOneEligibleOrder = async (orderId, now = new Date()) => {
     const order = await Order.findByPk(orderId, { transaction, lock: transaction.LOCK.UPDATE });
     if (!order || order.fulfilment_status !== 'DELIVERED' || !order.return_window_ends_at ||
         new Date(order.return_window_ends_at).getTime() > now.getTime()) return { released: false, reason: 'RETURN_WINDOW_ACTIVE' };
+    // A stale/missing refund row must not make a REFUND_PENDING or fully
+    // REFUNDED order releasable. Only paid or partially-refunded orders can
+    // move their remaining escrow to merchant payable.
+    if (!['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment_status)) {
+      return { released: false, reason: 'PAYMENT_NOT_RELEASABLE' };
+    }
 
     const existing = await MerchantRelease.findOne({ where: { order_id: order.id }, transaction, lock: transaction.LOCK.UPDATE });
     if (existing) return { released: false, reason: 'ALREADY_RELEASED', release: existing };
