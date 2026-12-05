@@ -15,7 +15,7 @@ The merchant release worker checks due delivered orders every five minutes. It o
 This journal is an **internal accounting event only**. It is not a Paystack transfer, bank payout, or proof that money remained physically held for two days. OfficialBamClothings has selected Paystack automated settlement to one company bank account; Paystack controls the actual settlement schedule independently of this timer. Funds may have reached the company bank account before the return window expires.
 
 ## Refund and supplier policy
-Refund requests are processed through Paystack subject to provider rules and available balance. The current implementation blocks automatic refunds after an order has been posted to merchant payable; a post-release refund recovery/reconciliation workflow is still required before treating that scenario as fully automated.
+Refund requests are processed through Paystack subject to provider rules and available balance. Refunds after internal release are supported through a separate double-entry journal: debit `MERCHANT_PAYABLE_<CURRENCY>` and credit `PAYMENT_CLEARING_<CURRENCY>`. The journal is idempotent and only posts when the merchant-payable ledger has sufficient balance. If that balance is insufficient (for example, if funds have already been paid out through a future payout process), the ledger reversal is rejected and the refund remains pending reconciliation; an administrator must resolve the funding/recovery shortfall before the refund can be marked complete. This does not initiate or guarantee a Paystack refund by itself.
 
 Suppliers are fulfilment/inventory providers, not customer-payment beneficiaries. Supplier payments are separate business expenses and are not initiated by this release worker.
 
