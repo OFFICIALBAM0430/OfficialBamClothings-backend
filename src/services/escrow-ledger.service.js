@@ -61,7 +61,8 @@ const postJournal = async ({ referenceType, referenceId, description, currencyCo
       include: [{
         model: LedgerEntry,
         as: 'entries',
-        include: [{ model: LedgerAccount, as: 'account', attributes: ['account_code'] }]
+        required: true,
+        include: [{ model: LedgerAccount, as: 'account', required: true, attributes: ['account_code'] }]
       }],
       transaction,
       lock: transaction.LOCK.UPDATE
