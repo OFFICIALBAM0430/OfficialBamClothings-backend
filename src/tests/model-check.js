@@ -13,6 +13,7 @@ const expectedModels = [
   'ProductImage',
   'Supplier',
   'SupplierProduct',
+  'SupplierPayout',
   'InventoryLocation',
   'Inventory',
   'InventoryMovement',
@@ -34,6 +35,8 @@ const checkModels = async () => {
 
     const associationChecks = [
       [models.Supplier, 'supplierProducts'],
+      [models.Supplier, 'payouts'],
+      [models.Order, 'supplierPayouts'],
       [models.Supplier, 'locations'],
       [models.ProductVariant, 'inventoryRecords'],
       [models.Inventory, 'movements'],
@@ -63,7 +66,7 @@ const checkModels = async () => {
       console.log(`- ${modelName}`);
     });
 
-    console.log('Required inventory, order, shipment and refund reconciliation associations are registered');
+    console.log('Required inventory, order, shipment, refund reconciliation and supplier payout associations are registered');
     console.log('All model checks passed');
   } catch (error) {
     console.error('Model check failed:', error.message);
