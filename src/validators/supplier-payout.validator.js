@@ -15,7 +15,7 @@ const rejectionSchema = Joi.object({
 });
 
 const listQuerySchema = Joi.object({
-  status: Joi.string().valid('PENDING_APPROVAL', 'APPROVED_AWAITING_TRANSFER', 'REJECTED', 'CANCELLED_REFUND').optional(),
+  status: Joi.string().valid('PENDING_APPROVAL', 'APPROVED_AWAITING_TRANSFER', 'REJECTED', 'CANCELLED_REFUND', 'TRANSFER_INITIATING', 'TRANSFER_UNKNOWN', 'TRANSFER_PENDING', 'TRANSFER_OTP_REQUIRED', 'TRANSFER_FAILED', 'TRANSFER_REVERSED', 'PAID').optional(),
   limit: Joi.number().integer().min(1).max(100).default(25),
   offset: Joi.number().integer().min(0).default(0)
 });
