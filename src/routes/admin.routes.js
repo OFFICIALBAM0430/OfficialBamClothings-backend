@@ -32,9 +32,8 @@ router.get('/users', (req, res, next) => {
   return next();
 }, controller.listUsers);
 const validateUserId = (req, res, next) => {
-  const { error, value } = userIdSchema.validate(req.params, { convert: true });
+  const { error } = userIdSchema.validate(req.params, { convert: true });
   if (error) return res.status(400).json({ success: false, message: 'Invalid user ID.' });
-  req.params = value;
   return next();
 };
 
