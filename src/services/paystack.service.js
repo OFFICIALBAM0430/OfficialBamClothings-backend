@@ -203,9 +203,12 @@ const verifyAndRecordPayment = async ({ reference, userId = null }) => {
         provider_transaction_id: data.id || null
       }
     }, { transaction });
+    const refundLifecycleActive = ['REFUND_PENDING', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(lockedOrder.payment_status);
     await lockedOrder.update({
-      payment_status: 'PAID',
-      order_status: expired ? 'PAYMENT_REVIEW' : 'CONFIRMED'
+      payment_status: refundLifecycleActive ? lockedOrder.payment_status : 'PAID',
+      order_status: refundLifecycleActive
+        ? lockedOrder.order_status
+        : expired ? 'PAYMENT_REVIEW' : 'CONFIRMED'
     }, { transaction });
     return { payment: lockedPayment, order: lockedOrder, expired };
   });
