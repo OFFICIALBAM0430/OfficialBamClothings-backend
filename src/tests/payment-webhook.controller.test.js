@@ -14,6 +14,7 @@ jest.mock('../services/supplier-transfer.service', () => ({
 
 const paymentService = require('../services/paystack.service');
 const supplierTransferService = require('../services/supplier-transfer.service');
+const refundService = require('../services/refund.service');
 const controller = require('../controllers/payment.controller');
 
 const makeResponse = () => {
@@ -31,6 +32,7 @@ describe('Paystack payment webhook controller', () => {
     jest.clearAllMocks();
     paymentService.verifyWebhookSignature.mockReturnValue(true);
     supplierTransferService.handleProviderTransferEvent.mockResolvedValue({ ignored: false });
+    refundService.handleProviderRefundEvent.mockResolvedValue({ ignored: false });
   });
 
   test('uses the signed transfer event name instead of a stale data.status value', async () => {
@@ -58,5 +60,32 @@ describe('Paystack payment webhook controller', () => {
       })
     );
     expect(res.status).toHaveBeenCalledWith(200);
+
+  test('uses the signed refund event name instead of a stale data.status value', async () => {
+    const event = {
+      event: 'refund.processed',
+      data: {
+        reference: 'OBC-RF-41-TEST',
+        amount: 25000,
+        currency: 'NGN',
+        status: 'pending'
+      }
+    };
+    const req = {
+      body: Buffer.from(JSON.stringify(event)),
+      get: jest.fn().mockReturnValue('valid-signature')
+    };
+    const res = makeResponse();
+
+    await controller.webhook(req, res);
+
+    expect(refundService.handleProviderRefundEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reference: event.data.reference,
+        status: 'processed'
+      })
+    );
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
   });
 });
