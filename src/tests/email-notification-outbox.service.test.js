@@ -77,6 +77,29 @@ describe('Brevo email notification outbox', () => {
     expect(result.delivered).toBe(1);
   });
 
+  test('keeps essential payment emails enabled even when shipping updates are disabled', async () => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+    const row = {
+      id: 'email-payment', status: 'PENDING', attempts: 0, next_attempt_at: new Date(0),
+      user_id: 4, type: 'PAYMENT_SUCCESS', title: 'Payment successful',
+      message: 'Your payment is confirmed.', data: {},
+      update: jest.fn().mockResolvedValue(undefined)
+    };
+    EmailNotificationOutbox.findAll.mockResolvedValue([{ id: 'email-payment' }]);
+    EmailNotificationOutbox.findByPk.mockResolvedValue(row);
+    User.findByPk.mockResolvedValue({
+      id: 4, email: 'customer@example.com', email_verified_at: new Date(),
+      first_name: 'Test', last_name: 'Customer'
+    });
+    sequelize.transaction.mockImplementation(async (callback) => callback(transaction));
+    sendTransactionalEmail.mockResolvedValue({ messageId: 'brevo-payment-1' });
+
+    const result = await service.deliverEmailNotificationOutbox({ now: new Date() });
+    expect(NotificationPreference.findOne).not.toHaveBeenCalled();
+    expect(sendTransactionalEmail).toHaveBeenCalled();
+    expect(result.delivered).toBe(1);
+  });
+
   test('skips optional shipment emails when the customer opts out', async () => {
     const transaction = { LOCK: { UPDATE: 'UPDATE' } };
     const row = {
