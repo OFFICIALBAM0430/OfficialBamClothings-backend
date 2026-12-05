@@ -23,6 +23,7 @@ const webhook = async (req, res) => {
     try {
       await service.verifyAndRecordPayment({ reference: event.data.reference });
     } catch (error) {
+      if (error.statusCode === 404) return res.status(200).json({ success: true, message: 'Webhook acknowledged; reference is not managed by this store.' });
       console.error('Paystack webhook payment processing failed:', error.message);
       return res.status(500).json({ success: false, message: 'Webhook processing failed; provider may retry.' });
     }
