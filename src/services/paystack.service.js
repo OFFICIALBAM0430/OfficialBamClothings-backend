@@ -98,6 +98,24 @@ const initializePayment = async ({ userId, orderId }) => {
         }
       })
     });
+    const orderStillPayable = await sequelize.transaction(async (transaction) => {
+      const currentOrder = await Order.findByPk(setup.order.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE
+      });
+      return Boolean(currentOrder &&
+        currentOrder.order_status === 'PENDING_PAYMENT' &&
+        currentOrder.payment_status === 'UNPAID' &&
+        new Date(currentOrder.reservation_expires_at).getTime() > Date.now());
+    });
+    if (!orderStillPayable) {
+      await setup.payment.update({ status: 'EXPIRED', raw_response: { error: 'ORDER_RESERVATION_EXPIRED_DURING_INITIALIZATION' } });
+      throw fail(409, 'The order reservation expired while payment was being initialized. Please create a new order.');
+    }
+    if (!data.authorization_url || !data.access_code || data.reference !== setup.payment.provider_reference) {
+      await setup.payment.update({ status: 'INITIATION_FAILED', raw_response: { error: 'INVALID_PROVIDER_INITIALIZATION_RESPONSE' } });
+      throw fail(502, 'The payment provider returned an invalid initialization response.');
+    }
     await setup.payment.update({
       status: 'PENDING',
       raw_response: {
