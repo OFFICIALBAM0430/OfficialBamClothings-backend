@@ -132,7 +132,9 @@ const initializePayment = async ({ userId, orderId }) => {
       currency_code: setup.payment.currency_code
     };
   } catch (error) {
-    await setup.payment.update({ status: 'INITIATION_FAILED', raw_response: { error: 'PROVIDER_INITIALIZATION_FAILED' } });
+    if (setup.payment.status === 'INITIATING') {
+      await setup.payment.update({ status: 'INITIATION_FAILED', raw_response: { error: 'PROVIDER_INITIALIZATION_FAILED' } });
+    }
     throw error;
   }
 };
