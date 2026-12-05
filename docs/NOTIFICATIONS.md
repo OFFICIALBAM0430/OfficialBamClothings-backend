@@ -31,9 +31,18 @@ await createNotification({
 
 Only include non-sensitive identifiers and presentation data. Never include payment secrets, bank details, access tokens, or full provider payloads.
 
-## Next integration points
+## Event integrations already connected
 
-Connect notification creation to successful payment confirmation, order status changes, shipment updates, refund status changes, and account security events. Email and browser/mobile push delivery are separate channels and should be added with user preferences and an asynchronous delivery queue.
+- Successful Paystack payment verification creates a payment-confirmed notification.
+- Refund finalization creates a refund-processed notification.
+- Successful AfterShip shipment registration creates a shipment notification.
+- The order is marked delivered only after every shipment is delivered; that transition creates one delivery notification.
+
+These event writes are currently best-effort after the underlying business transaction. A notification storage outage does not undo a confirmed payment, refund, or delivery, but the notification can be missed. A transactional notification outbox is the next reliability improvement.
+
+## Later notification channels
+
+Email delivery through Brevo and browser/mobile push delivery should be added as separate channels with customer preferences, delivery retries, and an asynchronous queue. In-app notifications remain the source of truth for the notification inbox.
 
 ## Database
 
