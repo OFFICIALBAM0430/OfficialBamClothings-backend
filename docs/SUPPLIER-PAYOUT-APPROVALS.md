@@ -50,3 +50,14 @@ All routes require an authenticated `ADMIN` or `SUPER_ADMIN` session.
 - Transfer initiation, provider webhooks, safe retries, reconciliation, bank-account verification and supplier payout statements are a subsequent implementation phase. Once a transfer has actually been initiated, it cannot be treated as an unsent reservation; any refund must follow provider transfer/refund reconciliation and may require supplier recovery.
 - The ledger reservation migration and supplier payout migration must be applied only after all code is complete and reviewed.
 - No migrations have been executed as part of this work.
+
+
+## Verified supplier bank destinations and Paystack transfers
+
+Before an approved payout can be transferred, the supplier must have a Paystack bank recipient created from a freshly resolved bank account and independently verified by a different administrator. Only the recipient code, bank details, account name and last four account-number digits are retained; the full account number is not stored.
+
+The payout transfer is a separate explicit admin action. The payout approver cannot initiate the transfer, and a different administrator must finalize a Paystack OTP challenge when one is required. A successful provider event posts the supplier settlement journal. A failed or reversed transfer releases the internal reservation; a reversal after a previously successful transfer first reverses the settlement journal.
+
+Transfer references are unique and persisted before contacting Paystack. If the provider outcome is ambiguous, the payout remains reserved and the same reference must be reconciled. Do not create a new transfer reference or blindly retry an uncertain transfer.
+
+New customer refund requests are blocked while a supplier transfer is initiating, unknown, pending, OTP-required or paid. Approved but unsent payouts can still be cancelled during refund finalization.
