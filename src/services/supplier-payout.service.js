@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
 const { Order, OrderItem, Payment, Refund, MerchantRelease, Supplier, SupplierPayout, User } = require('../models');
-const { reserveSupplierPayout } = require('./escrow-ledger.service');
+const { reserveSupplierPayout, releaseSupplierPayoutReservation } = require('./escrow-ledger.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ACTIVE_REFUND_STATUSES = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
@@ -174,9 +174,34 @@ const rejectSupplierPayout = async ({ payoutId, adminUserId, rejectionReason }) 
   });
 };
 
+
+const cancelUnsentSupplierPayoutsForRefund = async ({ orderId }, options = {}) => {
+  if (!options.transaction) throw fail(500, 'Refund payout cancellation requires the parent database transaction.');
+  const payouts = await SupplierPayout.findAll({
+    where: { order_id: orderId, status: 'APPROVED_AWAITING_TRANSFER' },
+    transaction: options.transaction,
+    lock: options.transaction.LOCK.UPDATE
+  });
+
+  for (const payout of payouts) {
+    await releaseSupplierPayoutReservation({
+      payoutId: String(payout.id),
+      amountMinor: Number(payout.amount_minor),
+      currencyCode: payout.currency_code
+    }, { transaction: options.transaction });
+    await payout.update({
+      status: 'CANCELLED_REFUND',
+      cancelled_at: new Date(),
+      cancellation_reason: 'Cancelled because a Paystack customer refund was confirmed before supplier bank transfer.'
+    }, { transaction: options.transaction });
+  }
+  return payouts.length;
+};
+
 module.exports = {
   createSupplierPayoutRequest,
   listSupplierPayouts,
   approveSupplierPayout,
-  rejectSupplierPayout
+  rejectSupplierPayout,
+  cancelUnsentSupplierPayoutsForRefund
 };
