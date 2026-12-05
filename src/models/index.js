@@ -25,6 +25,7 @@ const RefundReconciliationEvent = require('./refundReconciliationEvent');
 const FinancialAuditLog = require('./financialAuditLog');
 const FinancialAuditOutbox = require('./financialAuditOutbox');
 const Notification = require('./notification');
+const NotificationOutbox = require('./notificationOutbox');
 const LedgerAccount = require('./ledgerAccount');
 const LedgerTransaction = require('./ledgerTransaction');
 const LedgerEntry = require('./ledgerEntry');
@@ -191,6 +192,7 @@ module.exports = {
   FinancialAuditLog,
   FinancialAuditOutbox,
   Notification,
+  NotificationOutbox,
   LedgerAccount,
   LedgerTransaction,
   LedgerEntry,
