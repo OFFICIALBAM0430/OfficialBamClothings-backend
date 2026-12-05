@@ -7,6 +7,7 @@ const { User, Order, Payment, Refund, MerchantRelease, LedgerTransaction, Refund
 const { refundFromEscrow, refundFromMerchantPayable } = require('./escrow-ledger.service');
 const { cancelUnsentSupplierPayoutsForRefund } = require('./supplier-payout.service');
 const { createNotification } = require('./notification.service');
+const { enqueueFinancialAudit } = require('./financial-audit-outbox.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const activeStatuses = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
@@ -97,6 +98,14 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
       provider_reference: `OBC-RF-${order.id}-${crypto.randomBytes(12).toString('hex')}`,
       requested_by: adminUserId
     }, { transaction });
+    await enqueueFinancialAudit({
+      transaction,
+      adminUserId,
+      action: 'REFUND_REQUEST_CREATED',
+      entityType: 'REFUND',
+      entityId: refund.id,
+      metadata: { status: refund.status, amount_minor: refund.amount_minor, currency_code: refund.currency_code }
+    });
     return { order, payment, refund };
   });
 
