@@ -1,0 +1,32 @@
+const service = require('../services/paystack.service');
+const initialize = async (req, res, next) => {
+  try {
+    const data = await service.initializePayment({ userId: req.user.id, orderId: req.body.order_id });
+    return res.status(200).json({ success: true, message: 'Payment initialized. Redirect the customer to the Paystack authorization URL.', data });
+  } catch (error) { return next(error); }
+};
+const verify = async (req, res, next) => {
+  try {
+    const data = await service.verifyAndRecordPayment({ reference: req.params.reference, userId: req.user.id });
+    return res.status(200).json({ success: true, data });
+  } catch (error) { return next(error); }
+};
+const webhook = async (req, res) => {
+  const signature = req.get('Paystack-Signature') || req.get('x-paystack-signature');
+  if (!service.verifyWebhookSignature(signature, req.body)) {
+    return res.status(401).json({ success: false, message: 'Invalid webhook signature.' });
+  }
+  let event;
+  try { event = JSON.parse(req.body.toString('utf8')); }
+  catch { return res.status(400).json({ success: false, message: 'Invalid webhook payload.' }); }
+  if (event.event === 'charge.success' && event.data && event.data.reference) {
+    try {
+      await service.verifyAndRecordPayment({ reference: event.data.reference });
+    } catch (error) {
+      console.error('Paystack webhook payment processing failed:', error.message);
+      return res.status(500).json({ success: false, message: 'Webhook processing failed; provider may retry.' });
+    }
+  }
+  return res.status(200).json({ success: true, message: 'Webhook received.' });
+};
+module.exports = { initialize, verify, webhook };
