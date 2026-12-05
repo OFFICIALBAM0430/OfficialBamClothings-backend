@@ -1,7 +1,7 @@
 # Paystack Checkout
 
 ## Settlement arrangement
-OfficialBamClothings uses Paystack automated settlement to one company bank account configured in **Paystack Dashboard → Settings → Accounts**. Customer payments are not split between suppliers. Paystack controls the actual bank payout schedule; the application's seven-day return timer does not delay settlement. See [PAYSTACK-SETTLEMENT-POLICY.md](./PAYSTACK-SETTLEMENT-POLICY.md).
+OfficialBamClothings uses Paystack automated settlement to one company bank account configured in **Paystack Dashboard → Settings → Accounts**. Customer payments are not split between suppliers. Paystack controls the actual bank payout schedule; the application's two-day return timer does not delay settlement. See [PAYSTACK-SETTLEMENT-POLICY.md](./PAYSTACK-SETTLEMENT-POLICY.md).
 
 ## Environment
 - `PAYSTACK_SECRET_KEY`: server-only Paystack secret key.
