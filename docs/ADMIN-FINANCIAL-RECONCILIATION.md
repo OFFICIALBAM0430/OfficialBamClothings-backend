@@ -1,0 +1,32 @@
+# Admin Financial Reconciliation API
+
+All endpoints require an authenticated `ADMIN` or `SUPER_ADMIN` account.
+
+## Summary
+
+`GET /api/v1/financial-reconciliation/admin/summary`
+
+Optional query parameters:
+
+- `from`: inclusive ISO-8601 date/time
+- `to`: inclusive ISO-8601 date/time
+- `currency`: three-letter currency code, e.g. `NGN`
+
+Returns successful payment totals, refund totals grouped by currency and status, internal merchant releases, and net ledger movement per account for the selected period. Monetary values are returned as integer minor-unit strings to avoid JavaScript integer precision loss.
+
+## Ledger transactions
+
+`GET /api/v1/financial-reconciliation/admin/ledger-transactions`
+
+Supports the same date and currency filters, plus:
+
+- `page`: page number (default 1)
+- `limit`: page size (default 25, maximum 100)
+
+Returns posted ledger journal entries with account codes and debit/credit direction.
+
+## Important settlement distinction
+
+These endpoints report records stored by OfficialBamClothings. They do not query or confirm Paystack bank settlements, bank statement deposits, or payout timing. Paystack automatic settlement to the single company account is managed separately in the Paystack Dashboard. Internal merchant releases are ledger movements to merchant payable; they are not bank transfers or evidence that funds are held by Paystack.
+
+Supplier invoices and supplier payments remain separate company expenses. Customer checkout payments are not split between suppliers.
