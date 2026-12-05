@@ -30,6 +30,7 @@ Supplier costs are snapshots. Later edits to a supplier catalogue cost do not re
 5. Approval also posts an idempotent ledger reservation from `MERCHANT_PAYABLE_<CURRENCY>` to `SUPPLIER_PAYOUT_PENDING_<CURRENCY>`. This prevents the same available merchant-payable balance from being committed to another use.
 6. The payout becomes `APPROVED_AWAITING_TRANSFER`.
 7. Rejection records the rejecting administrator and reason. Rejected requests do not reserve funds.
+8. If Paystack confirms a customer refund before a supplier bank transfer is sent, any `APPROVED_AWAITING_TRANSFER` payout is cancelled and its internal reservation is returned to merchant payable in the same database transaction as the refund ledger reversal. The payout is marked `CANCELLED_REFUND`.
 
 An administrator cannot approve or reject a request they created.
 
