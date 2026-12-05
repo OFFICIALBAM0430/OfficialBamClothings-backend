@@ -85,7 +85,7 @@ const postJournal = async ({ referenceType, referenceId, description, currencyCo
         const accountEntries = await LedgerEntry.findAll({ where: { account_id: account.id }, transaction });
         const balance = accountEntries.reduce((total, entry) => total + (entry.entry_type === 'CREDIT' ? Number(entry.amount_minor) : -Number(entry.amount_minor)), 0);
         if (!Number.isSafeInteger(balance) || balance < requirement.minimumMinor) {
-          throw fail(409, 'Insufficient escrow balance for this refund or release.');
+          throw fail(409, 'Insufficient balance in the required source ledger account for this refund or release.');
         }
       }
     }
