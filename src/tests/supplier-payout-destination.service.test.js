@@ -14,6 +14,8 @@ jest.mock('../models', () => ({
   }
 }));
 
+jest.mock('../services/financial-audit-outbox.service', () => ({ enqueueFinancialAudit: jest.fn().mockResolvedValue({ id: 'audit-event' }) }));
+
 jest.mock('../services/paystack-transfer.service', () => ({
   listBanks: jest.fn(),
   resolveBankAccount: jest.fn(),
@@ -23,6 +25,7 @@ jest.mock('../services/paystack-transfer.service', () => ({
 const { sequelize } = require('../config/database');
 const { Supplier, SupplierPayoutDestination } = require('../models');
 const paystack = require('../services/paystack-transfer.service');
+const { enqueueFinancialAudit } = require('../services/financial-audit-outbox.service');
 const service = require('../services/supplier-payout-destination.service');
 
 const transaction = { LOCK: { UPDATE: 'UPDATE' } };
@@ -117,6 +120,10 @@ describe('supplier payout bank destination workflow', () => {
       created_by: 3
     });
     expect(savedValues).not.toHaveProperty('account_number');
+    expect(enqueueFinancialAudit).toHaveBeenCalledWith(expect.objectContaining({
+      transaction, adminUserId: 3, action: 'SUPPLIER_BANK_DESTINATION_REGISTERED',
+      entityType: 'SUPPLIER_PAYOUT_DESTINATION', entityId: 21
+    }));
     expect(JSON.stringify(destination)).not.toContain('0123454321');
   });
 
@@ -166,6 +173,9 @@ describe('supplier payout bank destination workflow', () => {
     expect(verified.status).toBe('ACTIVE');
     expect(verified.verified_by).toBe(4);
     expect(verified.verified_at).toBeTruthy();
+    expect(enqueueFinancialAudit).toHaveBeenCalledWith(expect.objectContaining({
+      transaction, adminUserId: 4, action: 'SUPPLIER_BANK_DESTINATION_VERIFIED'
+    }));
   });
 
   test('revokes a pending or active destination with an audit reason', async () => {
@@ -185,5 +195,8 @@ describe('supplier payout bank destination workflow', () => {
     expect(revoked.status).toBe('REVOKED');
     expect(revoked.revoked_by).toBe(4);
     expect(revoked.revocation_reason).toBe('Supplier changed banks');
+    expect(enqueueFinancialAudit).toHaveBeenCalledWith(expect.objectContaining({
+      transaction, adminUserId: 4, action: 'SUPPLIER_BANK_DESTINATION_REVOKED'
+    }));
   });
 });
