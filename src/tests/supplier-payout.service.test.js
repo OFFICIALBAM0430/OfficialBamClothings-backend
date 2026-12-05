@@ -1,0 +1,177 @@
+'use strict';
+
+jest.mock('../config/database', () => ({
+  sequelize: { transaction: jest.fn() }
+}));
+
+jest.mock('../models', () => ({
+  Order: { findByPk: jest.fn() },
+  OrderItem: { findAll: jest.fn() },
+  Payment: { findAll: jest.fn() },
+  Refund: { findOne: jest.fn() },
+  MerchantRelease: { findOne: jest.fn() },
+  Supplier: { findByPk: jest.fn() },
+  SupplierPayout: { findOne: jest.fn(), findByPk: jest.fn(), create: jest.fn(), findAndCountAll: jest.fn() },
+  User: {}
+}));
+
+jest.mock('../services/escrow-ledger.service', () => ({
+  reserveSupplierPayout: jest.fn()
+}));
+
+const { sequelize } = require('../config/database');
+const models = require('../models');
+const { reserveSupplierPayout } = require('../services/escrow-ledger.service');
+const service = require('../services/supplier-payout.service');
+
+const tx = { LOCK: { UPDATE: 'UPDATE' } };
+const eligibleOrder = {
+  id: 41,
+  fulfilment_status: 'DELIVERED',
+  return_window_ends_at: new Date(Date.now() - 60_000),
+  currency_code: 'NGN'
+};
+
+const setupTransaction = () => {
+  sequelize.transaction.mockImplementation(async (...args) => {
+    const callback = typeof args[0] === 'function' ? args[0] : args[1];
+    return callback(tx);
+  });
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  setupTransaction();
+  models.Order.findByPk.mockResolvedValue(eligibleOrder);
+  models.MerchantRelease.findOne.mockResolvedValue({
+    status: 'RELEASED_TO_PAYABLE',
+    amount_minor: '1000000'
+  });
+  models.Refund.findOne.mockResolvedValue(null);
+  models.Payment.findAll.mockResolvedValue([
+    { currency_code: 'NGN', status: 'SUCCESS' }
+  ]);
+  models.Supplier.findByPk.mockResolvedValue({ id: 9, status: 'ACTIVE' });
+  models.OrderItem.findAll.mockResolvedValue([
+    { supplier_id: 9, supplier_cost_minor: '12000', supplier_currency_code: 'NGN', quantity: 2 },
+    { supplier_id: 10, supplier_cost_minor: '8000', supplier_currency_code: 'NGN', quantity: 1 }
+  ]);
+});
+
+describe('supplier payout approval workflow', () => {
+  test('creates a pending request using checkout-time supplier cost snapshots', async () => {
+    models.SupplierPayout.findOne.mockResolvedValue(null);
+    models.SupplierPayout.create.mockImplementation(async (values) => ({ id: 77, ...values }));
+
+    const payout = await service.createSupplierPayoutRequest({
+      orderId: 41,
+      supplierId: 9,
+      adminUserId: 3
+    });
+
+    expect(payout.amount_minor).toBe(24000);
+    expect(payout.status).toBe('PENDING_APPROVAL');
+    expect(payout.requested_by).toBe(3);
+    expect(models.SupplierPayout.create).toHaveBeenCalledTimes(1);
+  });
+
+  test('blocks payout requests while the 48-hour return window is active', async () => {
+    models.Order.findByPk.mockResolvedValue({
+      ...eligibleOrder,
+      return_window_ends_at: new Date(Date.now() + 60_000)
+    });
+
+    await expect(service.createSupplierPayoutRequest({
+      orderId: 41,
+      supplierId: 9,
+      adminUserId: 3
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(models.SupplierPayout.create).not.toHaveBeenCalled();
+  });
+
+  test('prevents the requesting administrator from approving their own request', async () => {
+    models.SupplierPayout.findByPk.mockResolvedValue({
+      id: 77,
+      status: 'PENDING_APPROVAL',
+      requested_by: 3
+    });
+
+    await expect(service.approveSupplierPayout({
+      payoutId: 77,
+      adminUserId: 3
+    })).rejects.toMatchObject({ statusCode: 403 });
+
+    expect(reserveSupplierPayout).not.toHaveBeenCalled();
+  });
+
+  test('reserves ledger funds when a different administrator approves', async () => {
+    const payout = {
+      id: 77,
+      order_id: 41,
+      supplier_id: 9,
+      amount_minor: '24000',
+      currency_code: 'NGN',
+      status: 'PENDING_APPROVAL',
+      requested_by: 3,
+      update: jest.fn(async (values) => Object.assign(payout, values))
+    };
+    models.SupplierPayout.findByPk.mockResolvedValue(payout);
+
+    const approved = await service.approveSupplierPayout({
+      payoutId: 77,
+      adminUserId: 4,
+      approvalNote: 'Invoice and fulfilment checked'
+    });
+
+    expect(reserveSupplierPayout).toHaveBeenCalledWith({
+      payoutId: '77',
+      amountMinor: 24000,
+      currencyCode: 'NGN'
+    }, { transaction: tx });
+    expect(approved.status).toBe('APPROVED_AWAITING_TRANSFER');
+    expect(approved.approved_by).toBe(4);
+  });
+
+  test('does not mark payout approved when ledger reservation fails', async () => {
+    const payout = {
+      id: 78,
+      order_id: 41,
+      supplier_id: 9,
+      amount_minor: '24000',
+      currency_code: 'NGN',
+      status: 'PENDING_APPROVAL',
+      requested_by: 3,
+      update: jest.fn()
+    };
+    models.SupplierPayout.findByPk.mockResolvedValue(payout);
+    reserveSupplierPayout.mockRejectedValue(Object.assign(new Error('Insufficient payable balance'), { statusCode: 409 }));
+
+    await expect(service.approveSupplierPayout({
+      payoutId: 78,
+      adminUserId: 4
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(payout.update).not.toHaveBeenCalled();
+  });
+
+  test('requires a reason and records the rejecting administrator', async () => {
+    const payout = {
+      id: 79,
+      status: 'PENDING_APPROVAL',
+      requested_by: 3,
+      update: jest.fn(async (values) => Object.assign(payout, values))
+    };
+    models.SupplierPayout.findByPk.mockResolvedValue(payout);
+
+    const rejected = await service.rejectSupplierPayout({
+      payoutId: 79,
+      adminUserId: 4,
+      rejectionReason: 'Supplier invoice does not match'
+    });
+
+    expect(rejected.status).toBe('REJECTED');
+    expect(rejected.rejected_by).toBe(4);
+    expect(rejected.rejection_reason).toBe('Supplier invoice does not match');
+  });
+});
