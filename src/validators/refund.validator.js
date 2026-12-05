@@ -10,5 +10,12 @@ module.exports = {
   adminListQuery: Joi.object({
     limit: Joi.number().integer().min(1).max(100).default(25),
     offset: Joi.number().integer().min(0).default(0)
+  }),
+  retryCustomerDetailsSchema: Joi.object({
+    refund_account_details: Joi.object({
+      currency: Joi.string().uppercase().pattern(/^[A-Z]{3}$/).required(),
+      account_number: Joi.string().pattern(/^[0-9]{6,20}$/).required(),
+      bank_id: Joi.string().trim().min(1).max(40).required()
+    }).required()
   })
 };
