@@ -215,6 +215,19 @@ const verifyAndRecordPayment = async ({ reference, userId = null }) => {
     return { payment: lockedPayment, order: lockedOrder, expired };
   });
 
+  try {
+    await createNotification({
+      userId: committed.order.user_id,
+      type: 'PAYMENT_SUCCESS',
+      title: 'Payment confirmed',
+      message: `Payment for order ${committed.order.order_number} was successful.`,
+      data: { order_id: String(committed.order.id), order_number: committed.order.order_number },
+      dedupeKey: `payment-success:${payment.id}`
+    });
+  } catch (error) {
+    console.error('Payment notification could not be created:', error.message);
+  }
+
   return {
     paid: true,
     status: 'SUCCESS',
