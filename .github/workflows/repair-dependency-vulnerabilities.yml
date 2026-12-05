@@ -48,7 +48,7 @@ jobs:
           node -e "const r=require('./npm-audit-report.json'); const v=r.vulnerabilities||{}; for (const [name,item] of Object.entries(v)) console.log(JSON.stringify({name,severity:item.severity,isDirect:item.isDirect,range:item.range,fixAvailable:item.fixAvailable,via:item.via.map(x=>typeof x==='string'?x:{name:x.name,title:x.title,range:x.range,url:x.url})})); console.log('Totals:', JSON.stringify(r.metadata?.vulnerabilities||{}));"
 
       - name: Require no moderate-or-higher vulnerabilities
-        run: npm audit --audit-level=moderate
+        run: npm audit --audit-level=low
 
       - name: Run backend tests
         run: npm test -- --ci
