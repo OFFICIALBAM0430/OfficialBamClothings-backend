@@ -16,6 +16,10 @@ jest.mock('../models', () => ({
   MerchantRelease: { findOne: jest.fn(), create: jest.fn() }
 }));
 
+jest.mock('../services/financial-audit-outbox.service', () => ({
+  enqueueFinancialAudit: jest.fn().mockResolvedValue({})
+}));
+
 jest.mock('../services/escrow-ledger.service', () => ({
   releaseEscrowToMerchant: jest.fn()
 }));
@@ -23,7 +27,8 @@ jest.mock('../services/escrow-ledger.service', () => ({
 const { sequelize } = require('../config/database');
 const { Order, Payment, Refund, MerchantRelease } = require('../models');
 const { releaseEscrowToMerchant } = require('../services/escrow-ledger.service');
-const { releaseOneEligibleOrder } = require('../services/merchant-release.service');
+const { releaseOneEligibleOrder, markOrderDelivered } = require('../services/merchant-release.service');
+const { enqueueFinancialAudit } = require('../services/financial-audit-outbox.service');
 
 const transaction = { LOCK: { UPDATE: 'UPDATE' } };
 const now = new Date('2026-12-05T12:00:00.000Z');
