@@ -25,7 +25,8 @@ const expectedModels = [
   'RefundReconciliationEvent',
   'FinancialAuditLog',
   'FinancialAuditOutbox',
-  'Notification'
+  'Notification',
+  'NotificationOutbox'
 ];
 
 const checkModels = async () => {
