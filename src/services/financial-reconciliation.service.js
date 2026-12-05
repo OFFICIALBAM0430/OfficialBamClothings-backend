@@ -21,8 +21,6 @@ const normalizeFilters = ({ from, to, currency }) => {
   return { from, to, currency: currency ? currency.toUpperCase() : null };
 };
 
-const sumAmounts = (rows) => rows.reduce((sum, row) => sum + BigInt(row.amount_minor || 0), 0n).toString();
-
 const getSummary = async (input = {}) => {
   const filters = normalizeFilters(input);
   const currencyWhere = filters.currency ? { currency_code: filters.currency } : {};
@@ -58,9 +56,10 @@ const getSummary = async (input = {}) => {
 
   const refundStatuses = {};
   for (const refund of refunds) {
-    refundStatuses[refund.status] ||= { count: 0, amount_minor: '0' };
-    refundStatuses[refund.status].count += 1;
-    refundStatuses[refund.status].amount_minor = (BigInt(refundStatuses[refund.status].amount_minor) + BigInt(refund.amount_minor)).toString();
+    const key = `${refund.currency_code}:${refund.status}`;
+    refundStatuses[key] ||= { currency_code: refund.currency_code, status: refund.status, count: 0, amount_minor: '0' };
+    refundStatuses[key].count += 1;
+    refundStatuses[key].amount_minor = (BigInt(refundStatuses[key].amount_minor) + BigInt(refund.amount_minor)).toString();
   }
 
   const groupByCurrency = (rows) => {
@@ -81,7 +80,7 @@ const getSummary = async (input = {}) => {
     refunds_by_status: refundStatuses,
     refunds_by_currency: groupByCurrency(refunds),
     merchant_releases_to_internal_payable: groupByCurrency(releases),
-    ledger_account_balances: accountBalances
+    ledger_account_net_movement_for_period: accountBalances
   };
 };
 
