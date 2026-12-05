@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { Order, Shipment, ShipmentCheckpoint } = require('../models');
+const { Order, Shipment, ShipmentCheckpoint, MerchantRelease } = require('../models');
 const aftership = require('../config/aftership');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -29,6 +29,9 @@ const safeDate = (value, fallback = new Date()) => {
 const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlug }) => {
   const order = await Order.findByPk(orderId);
   if (!order) throw fail(404, 'Order not found.');
+  if (order.delivered_at || await MerchantRelease.findOne({ where: { order_id: order.id } })) {
+    throw fail(409, 'This order has already been delivered or released and cannot receive another shipment.');
+  }
   if (!['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment_status) ||
       ['CANCELLED', 'REFUNDED', 'PENDING_PAYMENT'].includes(order.order_status)) {
     throw fail(409, 'Only a paid order can be shipped.');
@@ -71,6 +74,7 @@ const createShipment = async ({ orderId, adminUserId, trackingNumber, carrierSlu
       status: mapStatus(providerTracking.tag || 'InfoReceived'),
       latest_event: providerTracking
     });
+    await order.update({ fulfilment_status: 'SHIPPED' });
     return shipment;
   } catch (error) {
     await shipment.update({ status: 'REGISTRATION_FAILED' });
@@ -178,11 +182,31 @@ const handleTrackingWebhook = async (event) => {
 const getOrderTracking = async ({ orderId, userId, isAdmin = false }) => {
   const order = await Order.findByPk(orderId);
   if (!order || (!isAdmin && String(order.user_id) !== String(userId))) throw fail(404, 'Order not found.');
-  return Shipment.findAll({
+  const shipments = await Shipment.findAll({
     where: { order_id: order.id },
     include: [{ model: ShipmentCheckpoint, as: 'checkpoints', separate: true, order: [['checkpoint_at', 'DESC']] }],
     order: [['created_at', 'ASC']]
   });
+  // Do not expose raw provider payloads: they can contain sender/recipient
+  // contact details and other fields that are not needed by the storefront.
+  return shipments.map((shipment) => ({
+    id: shipment.id,
+    carrier_slug: shipment.carrier_slug,
+    tracking_number: shipment.tracking_number,
+    status: shipment.status,
+    tracking_url: shipment.tracking_url,
+    estimated_delivery_at: shipment.estimated_delivery_at,
+    delivered_at: shipment.delivered_at,
+    checkpoints: (shipment.checkpoints || []).map((point) => ({
+      status: point.status,
+      message: point.message,
+      location: point.location,
+      city: point.city,
+      state: point.state,
+      country_code: point.country_code,
+      checkpoint_at: point.checkpoint_at
+    }))
+  }));
 };
 
 module.exports = { createShipment, handleTrackingWebhook, getOrderTracking, mapStatus };
