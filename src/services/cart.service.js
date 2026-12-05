@@ -2,6 +2,7 @@
 
 const { sequelize } = require('../config/database');
 const { Cart, CartItem, Product, ProductVariant, ProductImage, Address } = require('../models');
+const { getActiveQuote } = require('./shipping.service');
 
 const httpError = (statusCode, message) => {
   const error = new Error(message);
@@ -133,31 +134,41 @@ const clearCart = async (userId) => {
   });
 };
 
-const previewCheckout = async (userId, { shipping_address_id, billing_address_id = null }) => {
+const previewCheckout = async (userId, { shipping_quote_id, billing_address_id = null }) => {
   const cart = await getCart(userId);
   if (!cart.items.length) throw httpError(400, 'Your cart is empty.');
   if (cart.items.some((item) => !item.product || item.product.status !== 'ACTIVE')) {
     throw httpError(409, 'Your cart contains a product that is no longer available. Remove it before checkout.');
   }
+  if (cart.items.some((item) => !item.variant_id)) throw httpError(409, 'Your cart contains an invalid product variant.');
   if (!cart.currency_code) throw httpError(409, 'Your cart contains more than one currency.');
-  const shippingAddress = await Address.findOne({ where: { id: shipping_address_id, user_id: userId } });
-  if (!shippingAddress) throw httpError(404, 'Shipping address not found.');
+  const quote = await getActiveQuote({ userId, cartId: cart.id, quoteId: shipping_quote_id });
+  if (quote.currency_code !== cart.currency_code || Number(quote.subtotal_minor) !== cart.subtotal_minor) {
+    throw httpError(409, 'Your cart changed after the shipping quote was created. Request a new shipping quote.');
+  }
+  const shippingAddress = await Address.findOne({ where: { id: quote.shipping_address_id, user_id: userId } });
+  if (!shippingAddress) throw httpError(409, 'The shipping address for this quote is no longer available.');
   let billingAddress = null;
   if (billing_address_id) {
     billingAddress = await Address.findOne({ where: { id: billing_address_id, user_id: userId } });
     if (!billingAddress) throw httpError(404, 'Billing address not found.');
   }
+  const shippingMinor = safeInteger(quote.shipping_minor, 'shipping amount');
+  const totalMinor = safeInteger(cart.subtotal_minor + shippingMinor, 'checkout total');
   return {
     currency_code: cart.currency_code,
     items: cart.items,
     subtotal_minor: cart.subtotal_minor,
-    shipping_minor: null,
+    shipping_minor: shippingMinor,
     discount_minor: 0,
-    total_minor: null,
+    total_minor: totalMinor,
+    shipping_quote_id: quote.id,
+    shipping_service: quote.rate ? quote.rate.name : null,
     shipping_address: shippingAddress,
     billing_address: billingAddress,
-    checkout_status: 'AWAITING_SHIPPING_QUOTE',
-    message: 'Shipping cost must be calculated server-side before an order can be placed or payment initiated.'
+    quote_expires_at: quote.expires_at,
+    checkout_status: 'READY_FOR_ORDER_CREATION',
+    message: 'The server has validated the cart and shipping quote. Order creation and payment initialization are the next checkout steps.'
   };
 };
 
