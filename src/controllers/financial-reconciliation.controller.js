@@ -26,4 +26,12 @@ const transactions = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { summary, transactions };
+
+const exceptions = async (req, res, next) => {
+  try {
+    const data = await service.getOperationalExceptions();
+    return res.status(200).json({ success: true, data });
+  } catch (error) { return next(error); }
+};
+
+module.exports = { summary, transactions, exceptions };
