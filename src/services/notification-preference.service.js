@@ -16,6 +16,7 @@ const getNotificationPreferences = async (userId) => {
 };
 
 const updateNotificationPreferences = async (userId, updates) => {
+  updates = updates && typeof updates === 'object' && !Array.isArray(updates) ? updates : {};
   const allowed = {};
   const unsupported = Object.keys(updates || {}).filter((key) => key !== 'email_shipping_updates');
   if (unsupported.length > 0) {
