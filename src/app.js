@@ -7,6 +7,7 @@ const healthRoutes = require('./routes/health.routes');
 const authRoutes = require('./routes/auth.routes');
 const supplierRoutes = require('./routes/supplier.routes');
 const inventoryRoutes = require('./routes/inventory.routes');
+const adminRoutes = require('./routes/admin.routes');
 const app = express();
 app.use(helmet());
 app.use(cors({
@@ -39,6 +40,7 @@ app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/suppliers', supplierRoutes);
 app.use('/api/v1/inventory', inventoryRoutes);
+app.use('/api/v1/admin', adminRoutes);
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 500;
