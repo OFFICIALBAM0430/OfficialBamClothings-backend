@@ -28,8 +28,6 @@ const ShippingQuote = require('./shippingQuote');
 const MerchantRelease = require('./merchantRelease');
 const Shipment = require('./shipment');
 const ShipmentCheckpoint = require('./shipmentCheckpoint');
-const Shipment = require('./shipment');
-const ShipmentCheckpoint = require('./shipmentCheckpoint');
 
 // Identity relationships
 Role.hasMany(User, { foreignKey: 'role_id', as: 'users' });
@@ -108,12 +106,6 @@ Order.hasMany(Payment, { foreignKey: 'order_id', as: 'payments' });
 Payment.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
 Order.hasMany(Refund, { foreignKey: 'order_id', as: 'refunds' });
 Order.hasOne(MerchantRelease, { foreignKey: 'order_id', as: 'merchantRelease' });
-Order.hasMany(Shipment, { foreignKey: 'order_id', as: 'shipments' });
-Shipment.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
-Shipment.hasMany(ShipmentCheckpoint, { foreignKey: 'shipment_id', as: 'checkpoints' });
-ShipmentCheckpoint.belongsTo(Shipment, { foreignKey: 'shipment_id', as: 'shipment' });
-User.hasMany(Shipment, { foreignKey: 'created_by', as: 'createdShipments' });
-Shipment.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
 Order.hasMany(Shipment, { foreignKey: 'order_id', as: 'shipments' });
 Shipment.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
 Shipment.hasMany(ShipmentCheckpoint, { foreignKey: 'shipment_id', as: 'checkpoints' });
