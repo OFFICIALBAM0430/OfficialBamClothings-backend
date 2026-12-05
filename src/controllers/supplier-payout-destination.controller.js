@@ -1,6 +1,7 @@
 'use strict';
 
 const service = require('../services/supplier-payout-destination.service');
+const { recordFinancialAudit } = require('../services/financial-audit.service');
 
 const banks = async (req, res, next) => {
   try {
@@ -35,6 +36,7 @@ const register = async (req, res, next) => {
       currency: req.body.currency || 'NGN',
       adminUserId: req.user.id
     });
+    await recordFinancialAudit({ req, action: 'SUPPLIER_BANK_DESTINATION_REGISTERED', entityType: 'SUPPLIER_BANK_DESTINATION', entityId: data.id, metadata: { status: data.status, currency_code: data.currency_code } });
     return res.status(201).json({
       success: true,
       message: 'Paystack recipient created. A different administrator must verify this destination before it can be used for supplier payouts.',
@@ -56,6 +58,7 @@ const verify = async (req, res, next) => {
       destinationId: req.params.destinationId,
       adminUserId: req.user.id
     });
+    await recordFinancialAudit({ req, action: 'SUPPLIER_BANK_DESTINATION_VERIFIED', entityType: 'SUPPLIER_BANK_DESTINATION', entityId: data.id, metadata: { status: data.status, currency_code: data.currency_code } });
     return res.status(200).json({
       success: true,
       message: 'Supplier bank destination verified. It is eligible for a separately approved payout; no transfer has been initiated.',
@@ -71,6 +74,7 @@ const revoke = async (req, res, next) => {
       adminUserId: req.user.id,
       reason: req.body.reason
     });
+    await recordFinancialAudit({ req, action: 'SUPPLIER_BANK_DESTINATION_REVOKED', entityType: 'SUPPLIER_BANK_DESTINATION', entityId: data.id, metadata: { status: data.status, reason_code: 'ADMIN_REVOKED' } });
     return res.status(200).json({ success: true, message: 'Supplier bank destination revoked.', data });
   } catch (error) { return next(error); }
 };
