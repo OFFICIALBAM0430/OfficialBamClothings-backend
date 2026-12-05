@@ -18,7 +18,11 @@ const categorySchema = Joi.object({
   is_active: Joi.boolean().default(true)
 });
 
-const categoryUpdateSchema = categorySchema.fork(\n  ['name', 'slug', 'display_order', 'is_active'], (field) => field.optional().default(undefined)\n).min(1);\n\nconst productCreateSchema = Joi.object({
+const categoryUpdateSchema = categorySchema.fork(
+  ['name', 'slug', 'display_order', 'is_active'], (field) => field.optional().default(undefined)
+).min(1);
+
+const productCreateSchema = Joi.object({
   category_id: Joi.number().integer().positive().required(),
   name: Joi.string().trim().min(2).max(200).required(),
   slug: Joi.string().trim().lowercase().pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(220).required(),
@@ -58,9 +62,17 @@ const variantSchema = Joi.object({
   status: Joi.string().valid('ACTIVE', 'INACTIVE').default('ACTIVE')
 });
 
-const variantUpdateSchema = variantSchema.fork(
-  ['sku', 'price_minor'], (schema) => schema.optional()
-).min(1);
+const variantUpdateSchema = Joi.object({
+  sku: Joi.string().trim().uppercase().min(2).max(100),
+  barcode: Joi.string().trim().max(100).allow('', null),
+  size: Joi.string().trim().max(50).allow('', null),
+  color: Joi.string().trim().max(80).allow('', null),
+  attributes: Joi.object(),
+  price_minor: Joi.number().integer().min(0).max(Number.MAX_SAFE_INTEGER),
+  compare_at_price_minor: Joi.number().integer().min(0).max(Number.MAX_SAFE_INTEGER).allow(null),
+  currency_code: Joi.string().uppercase().length(3),
+  status: Joi.string().valid('ACTIVE', 'INACTIVE')
+}).min(1);
 
 const imageSchema = Joi.object({
   variant_id: Joi.number().integer().positive().allow(null),
@@ -82,7 +94,8 @@ const listQuerySchema = Joi.object({
 module.exports = {
   idParams,
   productParams,
-  categorySchema,\n  categoryUpdateSchema,
+  categorySchema,
+  categoryUpdateSchema,
   productCreateSchema,
   productUpdateSchema,
   variantSchema,
