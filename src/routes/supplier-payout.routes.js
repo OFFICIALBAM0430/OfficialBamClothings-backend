@@ -3,6 +3,7 @@
 const express = require('express');
 const controller = require('../controllers/supplier-payout.controller');
 const destinationController = require('../controllers/supplier-payout-destination.controller');
+const transferController = require('../controllers/supplier-transfer.controller');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
 const validate = require('../middleware/validate.middleware');
 const {
@@ -18,6 +19,7 @@ const {
   listSchema,
   revokeSchema
 } = require('../validators/supplier-payout-destination.validator');
+const { initiateSchema, finalizeSchema } = require('../validators/supplier-transfer.validator');
 
 const router = express.Router();
 router.use(authenticate, authorize('ADMIN', 'SUPER_ADMIN'));
@@ -60,6 +62,10 @@ router.post('/admin/bank-destinations/:destinationId/verify', destinationControl
 router.post('/admin/bank-destinations/:destinationId/revoke', validate(revokeSchema), destinationController.revoke);
 
 router.post('/admin/orders/:orderId/requests', validate(createRequestSchema), controller.createRequest);
+router.post('/admin/:payoutId/transfer', validate(initiateSchema), transferController.initiate);
+router.post('/admin/:payoutId/finalize-transfer', validate(finalizeSchema), transferController.finalize);
+router.post('/admin/:payoutId/reconcile-transfer', transferController.reconcile);
+
 router.post('/admin/:payoutId/approve', validate(approvalSchema), controller.approve);
 router.post('/admin/:payoutId/reject', validate(rejectionSchema), controller.reject);
 
