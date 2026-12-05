@@ -14,8 +14,11 @@ The notification outbox makes in-app notification delivery reliable for business
 ## Current event coverage
 
 - `ORDER_PLACED`: order creation and stock reservation transaction.
+- `ORDER_EXPIRED`: payment reservation expiry, payment-state update, and stock release transaction.
 - `PAYMENT_SUCCESS`: verified Paystack payment and order payment-state transaction.
+- `REFUND_REQUESTED`: refund record creation and audit event transaction.
 - `REFUND_PROCESSED`: refund ledger reversal and order refund-state transaction.
+- `REFUND_FAILED`: Paystack failure status and order refund-state transaction.
 - `ORDER_SHIPPED`: shipment registration and order fulfilment update.
 - `ORDER_DELIVERED`: carrier webhook confirms all shipments delivered and the order delivery state is committed.
 
