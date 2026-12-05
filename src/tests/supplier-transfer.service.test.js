@@ -149,6 +149,47 @@ describe('supplier Paystack transfer workflow', () => {
     }), { where: { id: 71, status: 'TRANSFER_INITIATING' } });
   });
 
+  test('claims OTP finalization so a second administrator cannot submit it concurrently', async () => {
+    payout.status = 'TRANSFER_OTP_REQUIRED';
+    payout.transfer_code = 'TRF_OTP_123';
+    payout.transfer_reference = 'obcsp-71-0123456789abcdef0123';
+    payout.transfer_initiated_by = 4;
+
+    let resolveProvider;
+    paystack.finalizeTransfer.mockReturnValue(new Promise((resolve) => {
+      resolveProvider = resolve;
+    }));
+
+    const firstAttempt = service.finalizeSupplierPayoutTransfer({
+      payoutId: 71,
+      adminUserId: 5,
+      otp: '123456'
+    });
+
+    // Allow the transaction to lock and claim the payout before the provider call resolves.
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(payout.status).toBe('TRANSFER_FINALIZING');
+    expect(paystack.finalizeTransfer).toHaveBeenCalledTimes(1);
+
+    await expect(service.finalizeSupplierPayoutTransfer({
+      payoutId: 71,
+      adminUserId: 6,
+      otp: '123456'
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    resolveProvider({
+      reference: payout.transfer_reference,
+      amount: 25000,
+      currency: 'NGN',
+      status: 'pending',
+      transfer_code: 'TRF_OTP_123'
+    });
+    await firstAttempt;
+
+    expect(paystack.finalizeTransfer).toHaveBeenCalledTimes(1);
+    expect(payout.status).toBe('TRANSFER_PENDING');
+  });
+
   test('posts the settlement journal only after a matching success event', async () => {
     payout.status = 'TRANSFER_PENDING';
     payout.transfer_reference = 'obcsp-71-0123456789abcdef0123';
