@@ -11,7 +11,8 @@ const ACTIVE_REFUND_STATUSES = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', '
 
 const assertOrderPayoutEligibility = async (order, transaction) => {
   const now = new Date();
-  if (!order || order.fulfilment_status !== 'DELIVERED' || !order.return_window_ends_at ||
+  if (!order || ['REFUND_PENDING', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.payment_status) ||
+      order.order_status === 'REFUNDED' || order.fulfilment_status !== 'DELIVERED' || !order.return_window_ends_at ||
       new Date(order.return_window_ends_at).getTime() > now.getTime()) {
     throw fail(409, 'Supplier payouts are only eligible after delivery and the full 48-hour return window.');
   }
@@ -24,11 +25,11 @@ const assertOrderPayoutEligibility = async (order, transaction) => {
     throw fail(409, 'The order has not been released to merchant payable.');
   }
   const activeRefund = await Refund.findOne({
-    where: { order_id: order.id, status: { [Op.in]: ACTIVE_REFUND_STATUSES } },
+    where: { order_id: order.id, status: { [Op.in]: [...ACTIVE_REFUND_STATUSES, 'PROCESSED'] } },
     transaction,
     lock: transaction.LOCK.UPDATE
   });
-  if (activeRefund) throw fail(409, 'A pending refund blocks supplier payout approval.');
+  if (activeRefund) throw fail(409, 'An active or previously processed refund blocks supplier payout approval pending manual financial review.');
   const successfulPayments = await Payment.findAll({
     where: { order_id: order.id, provider: 'PAYSTACK', status: 'SUCCESS' },
     transaction,
@@ -180,17 +181,19 @@ const rejectSupplierPayout = async ({ payoutId, adminUserId, rejectionReason }) 
 const cancelUnsentSupplierPayoutsForRefund = async ({ orderId }, options = {}) => {
   if (!options.transaction) throw fail(500, 'Refund payout cancellation requires the parent database transaction.');
   const payouts = await SupplierPayout.findAll({
-    where: { order_id: orderId, status: 'APPROVED_AWAITING_TRANSFER' },
+    where: { order_id: orderId, status: { [Op.in]: ['PENDING_APPROVAL', 'APPROVED_AWAITING_TRANSFER'] } },
     transaction: options.transaction,
     lock: options.transaction.LOCK.UPDATE
   });
 
   for (const payout of payouts) {
-    await releaseSupplierPayoutReservation({
-      payoutId: String(payout.id),
-      amountMinor: Number(payout.amount_minor),
-      currencyCode: payout.currency_code
-    }, { transaction: options.transaction });
+    if (payout.status === 'APPROVED_AWAITING_TRANSFER') {
+      await releaseSupplierPayoutReservation({
+        payoutId: String(payout.id),
+        amountMinor: Number(payout.amount_minor),
+        currencyCode: payout.currency_code
+      }, { transaction: options.transaction });
+    }
     await payout.update({
       status: 'CANCELLED_REFUND',
       cancelled_at: new Date(),
