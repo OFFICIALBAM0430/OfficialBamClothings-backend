@@ -8,7 +8,7 @@ jest.mock('../config/database', () => ({
   }
 }));
 jest.mock('../models', () => ({
-  EmailNotificationOutbox: { findOrCreate: jest.fn(), findAll: jest.fn(), findOne: jest.fn(), findByPk: jest.fn() },
+  EmailNotificationOutbox: { findOrCreate: jest.fn(), findAll: jest.fn(), findOne: jest.fn(), findByPk: jest.fn(), update: jest.fn() },
   User: { findByPk: jest.fn() }
 }));
 jest.mock('../config/email', () => ({
@@ -68,9 +68,10 @@ describe('Brevo email notification outbox', () => {
       subject: 'Order <placed>',
       htmlContent: expect.stringContaining('Order &lt;placed&gt;')
     }));
-    expect(row.update).toHaveBeenCalledWith(expect.objectContaining({
+    expect(row.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'PROCESSING' }), { transaction });
+    expect(EmailNotificationOutbox.update).toHaveBeenCalledWith(expect.objectContaining({
       status: 'DELIVERED', attempts: 1
-    }), { transaction });
+    }), { where: { id: 'email-1', status: 'PROCESSING' } });
     expect(result.delivered).toBe(1);
   });
 
