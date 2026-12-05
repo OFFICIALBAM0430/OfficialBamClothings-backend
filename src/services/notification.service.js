@@ -3,17 +3,26 @@
 const { Op } = require('sequelize');
 const { Notification } = require('../models');
 
-const createNotification = async ({ userId, type, title, message, data = {} }) => {
+const createNotification = async ({ userId, type, title, message, data = {}, dedupeKey = null }) => {
   if (!userId || !type || !title || !message) {
     throw new Error('userId, type, title and message are required to create a notification.');
   }
-  return Notification.create({
+  const values = {
     user_id: userId,
     type: String(type).slice(0, 60),
     title: String(title).slice(0, 160),
     message: String(message).slice(0, 1000),
-    data: data && typeof data === 'object' && !Array.isArray(data) ? data : {}
-  });
+    data: data && typeof data === 'object' && !Array.isArray(data) ? data : {},
+    dedupe_key: dedupeKey ? String(dedupeKey).slice(0, 180) : null
+  };
+  if (dedupeKey) {
+    const [notification] = await Notification.findOrCreate({
+      where: { dedupe_key: values.dedupe_key },
+      defaults: values
+    });
+    return notification;
+  }
+  return Notification.create(values);
 };
 
 const listNotifications = async (userId, { page = 1, limit = 20, unreadOnly = false } = {}) => {
