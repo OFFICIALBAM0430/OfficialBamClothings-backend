@@ -51,6 +51,7 @@ const getCart = async (userId) => {
         variant_id: variant.id,
         product: variant.product,
         sku: variant.sku,
+        variant_status: variant.status,
         size: variant.size,
         color: variant.color,
         quantity: item.quantity,
@@ -137,7 +138,7 @@ const clearCart = async (userId) => {
 const previewCheckout = async (userId, { shipping_quote_id, billing_address_id = null }) => {
   const cart = await getCart(userId);
   if (!cart.items.length) throw httpError(400, 'Your cart is empty.');
-  if (cart.items.some((item) => !item.product || item.product.status !== 'ACTIVE')) {
+  if (cart.items.some((item) => !item.product || item.product.status !== 'ACTIVE' || item.variant_status !== 'ACTIVE')) {
     throw httpError(409, 'Your cart contains a product that is no longer available. Remove it before checkout.');
   }
   if (cart.items.some((item) => !item.variant_id)) throw httpError(409, 'Your cart contains an invalid product variant.');
