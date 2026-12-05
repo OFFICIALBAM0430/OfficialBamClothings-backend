@@ -23,8 +23,13 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Rebase on the latest main branch
+        run: |
+          git fetch origin main
+          git checkout -B main origin/main
+
       - name: Apply non-breaking npm security fixes
-        run: npm audit fix --package-lock-only
+        run: npm audit fix --package-lock-only || true
 
       - name: Install exact locked dependencies
         run: npm ci
@@ -50,4 +55,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package-lock.json
           git commit -m "fix: update vulnerable npm dependencies"
-          git push
+          git push origin main
