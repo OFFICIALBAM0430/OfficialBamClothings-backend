@@ -18,6 +18,7 @@ const refundRoutes = require('./routes/refund.routes');
 const merchantReleaseRoutes = require('./routes/merchant-release.routes');
 const shipmentRoutes = require('./routes/shipment.routes');
 const shipmentController = require('./controllers/shipment.controller');
+const financialReconciliationRoutes = require('./routes/financial-reconciliation.routes');
 const app = express();
 app.use(helmet());
 app.use(cors({
@@ -62,6 +63,7 @@ app.use('/api/v1/payments', paymentRoutes);
 app.use('/api/v1/refunds', refundRoutes);
 app.use('/api/v1/merchant-releases', merchantReleaseRoutes);
 app.use('/api/v1/shipping', shipmentRoutes);
+app.use('/api/v1/financial-reconciliation', financialReconciliationRoutes);
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 500;
