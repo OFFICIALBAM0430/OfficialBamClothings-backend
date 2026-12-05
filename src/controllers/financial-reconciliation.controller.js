@@ -34,4 +34,11 @@ const exceptions = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { summary, transactions, exceptions };
+const dashboard = async (req, res, next) => {
+  try {
+    const data = await service.getAdminDashboard();
+    return res.status(200).json({ success: true, data });
+  } catch (error) { return next(error); }
+};
+
+module.exports = { summary, transactions, exceptions, dashboard };
