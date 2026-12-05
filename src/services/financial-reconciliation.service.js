@@ -214,8 +214,8 @@ const getOperationalExceptions = async ({ now = new Date() } = {}) => {
 
 const getAdminDashboard = async () => {
   const [summary, operational, payoutRows, releaseRows, reconciliationRows] = await Promise.all([
-    getSummary(),
-    getOperationalExceptions(),
+    module.exports.getSummary(),
+    module.exports.getOperationalExceptions(),
     SupplierPayout.findAll({
       attributes: ['id', 'payout_reference', 'order_id', 'supplier_id', 'amount_minor', 'currency_code', 'status', 'transfer_status', 'created_at', 'updated_at'],
       order: [['created_at', 'DESC']],
