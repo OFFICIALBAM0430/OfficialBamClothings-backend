@@ -94,7 +94,7 @@ const getActiveQuote = async ({ userId, cartId, quoteId, transaction }) => {
     where: { id: quoteId, user_id: userId, cart_id: cartId, status: 'ACTIVE' },
     include: [{ model: ShippingRate, as: 'rate' }],
     transaction,
-    lock: transaction ? transaction.LOCK.UPDATE : undefined
+    lock: transaction ? { level: transaction.LOCK.UPDATE, of: ShippingQuote } : undefined
   });
   if (!quote || new Date(quote.expires_at).getTime() <= Date.now()) throw httpError(409, 'Shipping quote is missing or expired. Request a new quote.');
   return quote;
