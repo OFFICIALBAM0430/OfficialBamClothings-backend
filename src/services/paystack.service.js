@@ -49,13 +49,27 @@ const initializePayment = async ({ userId, orderId }) => {
       throw fail(422, `Paystack is not enabled for ${order.currency_code} in this environment. Configure only currencies enabled on your Paystack account.`);
     }
     const existing = await Payment.findOne({
-      where: { order_id: order.id, provider: 'PAYSTACK', status: 'PENDING' },
+      where: {
+        order_id: order.id,
+        provider: 'PAYSTACK',
+        status: ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING']
+      },
       order: [['created_at', 'DESC']],
       transaction,
       lock: transaction.LOCK.UPDATE
     });
-    if (existing && existing.raw_response && existing.raw_response.authorization_url) {
-      return { order, payment: existing, reuse: true };
+    if (existing) {
+      if (existing.status === 'PENDING' && existing.raw_response && existing.raw_response.authorization_url) {
+        return { order, payment: existing, reuse: true };
+      }
+      // Never create a second provider reference while an earlier initialization
+      // is still running or its outcome is uncertain. Paystack may have accepted
+      // the first request even if this server did not receive its response.
+      throw fail(409, existing.status === 'INITIATING'
+        ? 'Payment initialization is already in progress. Wait briefly and retry.'
+        : existing.status === 'INITIATION_UNKNOWN'
+          ? 'The previous payment initialization has an uncertain provider outcome. Contact support before retrying to avoid a duplicate charge.'
+          : 'The existing payment initialization is incomplete. Contact support before retrying.');
     }
     const payment = await Payment.create({
       order_id: order.id,
@@ -114,8 +128,8 @@ const initializePayment = async ({ userId, orderId }) => {
       throw fail(409, 'The order reservation expired while payment was being initialized. Please create a new order.');
     }
     if (!data.authorization_url || !data.access_code || data.reference !== setup.payment.provider_reference) {
-      await setup.payment.update({ status: 'INITIATION_FAILED', raw_response: { error: 'INVALID_PROVIDER_INITIALIZATION_RESPONSE' } });
-      throw fail(502, 'The payment provider returned an invalid initialization response.');
+      await setup.payment.update({ status: 'INITIATION_UNKNOWN', raw_response: { error: 'INVALID_PROVIDER_INITIALIZATION_RESPONSE' } });
+      throw fail(502, 'The payment provider returned an incomplete initialization response. Its outcome must be reconciled before another payment attempt.');
     }
     await setup.payment.update({
       status: 'PENDING',
@@ -134,7 +148,17 @@ const initializePayment = async ({ userId, orderId }) => {
     };
   } catch (error) {
     if (setup.payment.status === 'INITIATING') {
-      await setup.payment.update({ status: 'INITIATION_FAILED', raw_response: { error: 'PROVIDER_INITIALIZATION_FAILED' } });
+      const ambiguous = !Number.isInteger(error.providerStatus) ||
+        error.providerStatus === 408 ||
+        error.providerStatus === 409 ||
+        error.providerStatus >= 500;
+      await setup.payment.update({
+        status: ambiguous ? 'INITIATION_UNKNOWN' : 'INITIATION_FAILED',
+        raw_response: {
+          error: ambiguous ? 'PROVIDER_INITIALIZATION_OUTCOME_UNKNOWN' : 'PROVIDER_REJECTED_INITIALIZATION',
+          provider_status: Number.isInteger(error.providerStatus) ? error.providerStatus : null
+        }
+      });
     }
     throw error;
   }
