@@ -57,6 +57,9 @@ const releaseOneEligibleOrder = async (orderId, now = new Date()) => {
     });
     if (!payments.length) return { released: false, reason: 'NO_SUCCESSFUL_PAYMENT' };
     const paidAmount = payments.reduce((sum, payment) => sum + Number(payment.amount_minor), 0);
+    if (!Number.isSafeInteger(paidAmount) || paidAmount !== Number(order.total_minor)) {
+      throw fail(409, 'Captured payment total does not match the order total. Manual payment review is required before release.');
+    }
     const processedRefunds = await Refund.findAll({
       where: { order_id: order.id, status: 'PROCESSED' },
       transaction,
