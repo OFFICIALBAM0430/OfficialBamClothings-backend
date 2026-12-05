@@ -193,6 +193,30 @@ describe('supplier Paystack transfer workflow', () => {
     }), { where: { id: 71, status: 'TRANSFER_FINALIZING' } });
   });
 
+  test('locks the order before the payout when processing provider transfer events', async () => {
+    payout.status = 'TRANSFER_PENDING';
+    payout.transfer_reference = 'obcsp-71-0123456789abcdef0123';
+
+    await service.handleProviderTransferEvent({
+      reference: payout.transfer_reference,
+      amount: 25000,
+      currency: 'NGN',
+      status: 'pending'
+    });
+
+    const orderLockCall = models.Order.findByPk.mock.invocationCallOrder[0];
+    const payoutLockCall = models.SupplierPayout.findByPk.mock.invocationCallOrder[0];
+    expect(orderLockCall).toBeLessThan(payoutLockCall);
+    expect(models.Order.findByPk).toHaveBeenCalledWith(41, expect.objectContaining({
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    }));
+    expect(models.SupplierPayout.findByPk).toHaveBeenCalledWith(71, expect.objectContaining({
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    }));
+  });
+
   test('posts the settlement journal only after a matching success event', async () => {
     payout.status = 'TRANSFER_PENDING';
     payout.transfer_reference = 'obcsp-71-0123456789abcdef0123';
