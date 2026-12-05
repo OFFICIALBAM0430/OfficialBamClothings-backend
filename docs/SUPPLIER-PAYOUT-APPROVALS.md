@@ -1,0 +1,51 @@
+# Supplier Payout Approval Workflow
+
+## Scope
+
+This phase implements an administrator-controlled supplier payout request and approval workflow. It does **not** initiate Paystack transfers or claim that funds are held in regulated escrow.
+
+Customer checkout payments continue to settle normally to the single OfficialBamClothings company account. Supplier payments are separate company disbursements.
+
+## Eligibility
+
+A payout request can only be created when:
+
+- The order is marked delivered.
+- The full 48-hour return window has elapsed.
+- The order has an internal merchant release.
+- A successful Paystack payment exists in the order currency.
+- No refund for the order is in an active or unresolved state.
+- The supplier is active.
+- Supplier cost and currency were snapshotted on each supplier-fulfilled order item at checkout.
+- Aggregate supplier costs do not exceed the order's released merchant-payable amount.
+
+Supplier costs are snapshots. Later edits to a supplier catalogue cost do not rewrite historical order costs. Supplier stock without a configured positive cost in the order currency is not eligible for supplier fulfilment allocation.
+
+## Separation of duties
+
+1. An administrator creates a payout request for one supplier and one order.
+2. The request enters `PENDING_APPROVAL`.
+3. A different administrator must approve or reject it.
+4. Approval rechecks delivery, return-window, payment, supplier and refund conditions.
+5. Approval also posts an idempotent ledger reservation from `MERCHANT_PAYABLE_<CURRENCY>` to `SUPPLIER_PAYOUT_PENDING_<CURRENCY>`. This prevents the same available merchant-payable balance from being committed to another use.
+6. The payout becomes `APPROVED_AWAITING_TRANSFER`.
+7. Rejection records the rejecting administrator and reason. Rejected requests do not reserve funds.
+
+An administrator cannot approve or reject a request they created.
+
+## Endpoints
+
+All routes require an authenticated `ADMIN` or `SUPER_ADMIN` session.
+
+- `GET /api/v1/supplier-payouts/admin?status=PENDING_APPROVAL&limit=25&offset=0`
+- `POST /api/v1/supplier-payouts/admin/orders/:orderId/requests` with `{ "supplier_id": 123 }`
+- `POST /api/v1/supplier-payouts/admin/:payoutId/approve` with optional `{ "approval_note": "Reviewed supplier invoice" }`
+- `POST /api/v1/supplier-payouts/admin/:payoutId/reject` with `{ "rejection_reason": "Invoice does not match the order" }`
+
+## Important limitations
+
+- No Paystack Transfer Recipient or Transfer API calls are made in this phase.
+- `APPROVED_AWAITING_TRANSFER` means internally approved and ledger-reserved; it does not mean a bank transfer has been sent or settled.
+- Transfer initiation, provider webhooks, safe retries, reconciliation, bank-account verification and supplier payout statements are a subsequent implementation phase.
+- The ledger reservation migration and supplier payout migration must be applied only after all code is complete and reviewed.
+- No migrations have been executed as part of this work.
