@@ -142,6 +142,8 @@ Refund.hasMany(RefundReconciliationEvent, { foreignKey: 'refund_id', as: 'reconc
 RefundReconciliationEvent.belongsTo(Refund, { foreignKey: 'refund_id', as: 'refund' });
 User.hasMany(RefundReconciliationEvent, { foreignKey: 'admin_user_id', as: 'refundReconciliationActions' });
 RefundReconciliationEvent.belongsTo(User, { foreignKey: 'admin_user_id', as: 'admin' });
+User.hasMany(FinancialAuditLog, { foreignKey: 'admin_user_id', as: 'financialAuditLogs' });
+FinancialAuditLog.belongsTo(User, { foreignKey: 'admin_user_id', as: 'admin' });
 Product.hasMany(OrderItem, { foreignKey: 'product_id', as: 'orderItems' });
 OrderItem.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
 ProductVariant.hasMany(OrderItem, { foreignKey: 'variant_id', as: 'orderItems' });
