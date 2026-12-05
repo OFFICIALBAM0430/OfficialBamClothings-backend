@@ -25,7 +25,7 @@ const updateZone = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 const createRate = async (req, res, next) => {
-  try { return res.status(201).json({ success: true, message: 'Shipping rate created.', data: await service.createRate(req.params.zoneId, req.body) }); }
+  try { return res.status(201).json({ success: true, message: 'Shipping rate created.', data: await service.createRate(req.validatedParams.zoneId, req.body) }); }
   catch (error) { return next(error); }
 };
 const updateRate = async (req, res, next) => {
