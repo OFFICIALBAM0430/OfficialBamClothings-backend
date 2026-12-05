@@ -175,6 +175,43 @@ describe('refund and supplier payout interaction', () => {
     expect(refundFromMerchantPayable).toHaveBeenCalledTimes(1);
   });
 
+
+  test('reconciliation retries local ledger finalization for a provider-processed refund', async () => {
+    refund.provider_reference = 'OBC-RF-41-RECOVER';
+    refund.provider_status = 'processed';
+    refund.status = 'PROCESSING';
+    process.env.PAYSTACK_SECRET_KEY = 'test-secret';
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: true,
+        data: [{
+          reference: 'OBC-RF-41-RECOVER',
+          amount: 25000,
+          currency: 'NGN',
+          status: 'processed',
+          id: 9011
+        }]
+      })
+    });
+
+    const { reconcileRefund } = require('../services/refund.service');
+    const result = await reconcileRefund({ refundId: 51 });
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/refund?reference=OBC-RF-41-RECOVER'),
+      expect.objectContaining({ method: 'GET' })
+    );
+    expect(refundFromMerchantPayable).toHaveBeenCalledWith({
+      refundId: 51,
+      amountMinor: 25000,
+      currencyCode: 'NGN'
+    }, { transaction });
+    expect(refund.status).toBe('PROCESSED');
+    expect(refund.completed_at).toBeTruthy();
+    expect(result.refund.status).toBe('PROCESSED');
+  });
+
   test('blocks new customer refund requests while supplier transfer is in progress or paid', async () => {
     SupplierPayout.findOne.mockResolvedValue({
       id: 77,
