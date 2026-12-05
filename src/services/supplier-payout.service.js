@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { Op, Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { Order, OrderItem, Payment, Refund, MerchantRelease, Supplier, SupplierPayout } = require('../models');
+const { Order, OrderItem, Payment, Refund, MerchantRelease, Supplier, SupplierPayout, User } = require('../models');
 const { reserveSupplierPayout } = require('./escrow-ledger.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -105,7 +105,10 @@ const listSupplierPayouts = async ({ status, limit = 25, offset = 0 } = {}) => {
     where,
     include: [
       { model: Supplier, as: 'supplier', attributes: ['id', 'name', 'email', 'phone', 'status'] },
-      { model: Order, as: 'order', attributes: ['id', 'order_number', 'currency_code', 'order_status', 'fulfilment_status', 'return_window_ends_at'] }
+      { model: Order, as: 'order', attributes: ['id', 'order_number', 'currency_code', 'order_status', 'fulfilment_status', 'return_window_ends_at'] },
+      { model: User, as: 'requestingAdmin', attributes: ['id', 'first_name', 'last_name', 'email'] },
+      { model: User, as: 'approvingAdmin', attributes: ['id', 'first_name', 'last_name', 'email'] },
+      { model: User, as: 'rejectingAdmin', attributes: ['id', 'first_name', 'last_name', 'email'] }
     ],
     order: [['created_at', 'DESC']],
     limit,
