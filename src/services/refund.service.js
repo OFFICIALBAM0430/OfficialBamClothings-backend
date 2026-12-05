@@ -1,0 +1,213 @@
+'use strict';
+
+const crypto = require('crypto');
+const { Op, Transaction } = require('sequelize');
+const { sequelize } = require('../config/database');
+const { Order, Payment, Refund, User } = require('../models');
+const { refundFromEscrow } = require('./escrow-ledger.service');
+
+const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const activeStatuses = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
+const terminalStatuses = ['PROCESSED', 'FAILED', 'INITIATION_FAILED'];
+
+const paystackRequest = async (path, options = {}) => {
+  if (!process.env.PAYSTACK_SECRET_KEY) throw fail(503, 'Paystack is not configured on the server.');
+  const response = await fetch(`https://api.paystack.co${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    },
+    signal: AbortSignal.timeout(20000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.status !== true) {
+    const error = fail(502, 'Paystack could not process the refund request. Check the refund status before retrying.');
+    error.providerStatus = response.status;
+    throw error;
+  }
+  return payload.data;
+};
+
+const mapProviderStatus = (status) => {
+  const normalized = String(status || '').toLowerCase();
+  if (normalized === 'processed') return 'PROCESSED';
+  if (normalized === 'failed') return 'FAILED';
+  if (normalized === 'needs-attention') return 'NEEDS_ATTENTION';
+  if (normalized === 'processing') return 'PROCESSING';
+  if (normalized === 'pending') return 'PENDING';
+  return 'PENDING';
+};
+
+const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
+  const setup = await sequelize.transaction({
+    isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
+  }, async (transaction) => {
+    const order = await Order.findByPk(orderId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!order) throw fail(404, 'Order not found.');
+    const payment = await Payment.findOne({
+      where: { order_id: order.id, provider: 'PAYSTACK', status: 'SUCCESS' },
+      order: [['verified_at', 'DESC']],
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    if (!payment || !payment.provider_reference) throw fail(409, 'There is no successful Paystack payment to refund.');
+    const refunds = await Refund.findAll({
+      where: { payment_id: payment.id, status: { [Op.notIn]: terminalStatuses } },
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    const alreadyReserved = refunds.reduce((sum, item) => sum + Number(item.amount_minor), 0);
+    const completed = await Refund.findAll({
+      where: { payment_id: payment.id, status: 'PROCESSED' },
+      transaction
+    });
+    const alreadyCompleted = completed.reduce((sum, item) => sum + Number(item.amount_minor), 0);
+    const remaining = Number(payment.amount_minor) - alreadyReserved - alreadyCompleted;
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || amountMinor > remaining) {
+      throw fail(409, `Refund amount exceeds the remaining refundable amount of ${Math.max(0, remaining)} minor units.`);
+    }
+    const refund = await Refund.create({
+      order_id: order.id,
+      payment_id: payment.id,
+      amount_minor: amountMinor,
+      currency_code: payment.currency_code,
+      reason: reason.trim(),
+      status: 'INITIATING',
+      provider_reference: `OBC-RF-${order.id}-${crypto.randomBytes(12).toString('hex')}`,
+      requested_by: adminUserId
+    }, { transaction });
+    return { order, payment, refund };
+  });
+
+  try {
+    const providerRefund = await paystackRequest('/refund', {
+      method: 'POST',
+      body: JSON.stringify({
+        transaction: setup.payment.provider_reference,
+        amount: setup.refund.amount_minor,
+        currency: setup.refund.currency_code,
+        customer_note: setup.refund.reason,
+        merchant_note: `OfficialBamClothings refund for ${setup.order.order_number}`,
+        reference: setup.refund.provider_reference
+      })
+    });
+    const status = mapProviderStatus(providerRefund.status);
+    await setup.refund.update({
+      status,
+      provider_status: providerRefund.status || status,
+      provider_refund_id: providerRefund.id ? String(providerRefund.id) : null
+    });
+    if (status === 'PROCESSED') await finalizeProcessedRefund(setup.refund.id);
+    return await Refund.findByPk(setup.refund.id);
+  } catch (error) {
+    // A network timeout can occur after Paystack accepted the request. Keep the
+    // amount reserved and require reconciliation; never blindly submit it again.
+    const status = error.providerStatus ? 'INITIATION_FAILED' : 'INITIATION_UNKNOWN';
+    await setup.refund.update({ status, provider_status: status });
+    throw error;
+  }
+};
+
+const finalizeProcessedRefund = async (refundId) => {
+  const refund = await Refund.findByPk(refundId, {
+    include: [{ model: Order, as: 'order' }, { model: Payment, as: 'payment' }]
+  });
+  if (!refund) throw fail(404, 'Refund record not found.');
+  if (refund.status === 'PROCESSED' && refund.completed_at) return refund;
+
+  // The unique journal reference makes webhook retries safe.
+  await refundFromEscrow({
+    refundId: refund.id,
+    amountMinor: Number(refund.amount_minor),
+    currencyCode: refund.currency_code
+  });
+
+  return sequelize.transaction({
+    isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
+  }, async (transaction) => {
+    const lockedRefund = await Refund.findByPk(refund.id, { transaction, lock: transaction.LOCK.UPDATE });
+    if (lockedRefund.completed_at) return lockedRefund;
+    await lockedRefund.update({ status: 'PROCESSED', provider_status: 'processed', processed_at: new Date(), completed_at: new Date() }, { transaction });
+
+    const order = await Order.findByPk(lockedRefund.order_id, { transaction, lock: transaction.LOCK.UPDATE });
+    const paymentRefunds = await Refund.findAll({
+      where: { payment_id: lockedRefund.payment_id, status: 'PROCESSED' },
+      transaction
+    });
+    const totalRefunded = paymentRefunds.reduce((sum, item) => sum + Number(item.amount_minor), 0) + (paymentRefunds.some((item) => String(item.id) === String(lockedRefund.id)) ? 0 : Number(lockedRefund.amount_minor));
+    const payment = await Payment.findByPk(lockedRefund.payment_id, { transaction });
+    const fullRefund = totalRefunded >= Number(payment.amount_minor);
+    await order.update({
+      payment_status: fullRefund ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+      order_status: fullRefund ? 'REFUNDED' : 'PARTIALLY_REFUNDED'
+    }, { transaction });
+    return lockedRefund;
+  });
+};
+
+const handleProviderRefundEvent = async (eventData) => {
+  const reference = eventData.refund_reference || eventData.reference;
+  const transactionReference = eventData.transaction_reference;
+  let refund = reference
+    ? await Refund.findOne({ where: { provider_reference: reference } })
+    : null;
+  if (!refund && transactionReference) {
+    const payment = await Payment.findOne({ where: { provider: 'PAYSTACK', provider_reference: transactionReference } });
+    if (payment) {
+      const amount = Number(eventData.amount);
+      refund = await Refund.findOne({
+        where: {
+          payment_id: payment.id,
+          amount_minor: amount,
+          status: { [Op.in]: activeStatuses }
+        },
+        order: [['created_at', 'ASC']]
+      });
+    }
+  }
+  if (!refund) return { ignored: true };
+
+  const status = mapProviderStatus(eventData.status);
+  await refund.update({
+    status,
+    provider_status: eventData.status || status,
+    provider_refund_id: eventData.id ? String(eventData.id) : refund.provider_refund_id
+  });
+  if (status === 'PROCESSED') await finalizeProcessedRefund(refund.id);
+  if (status === 'FAILED') {
+    const order = await Order.findByPk(refund.order_id);
+    if (order && order.payment_status === 'REFUND_PENDING') {
+      await order.update({ payment_status: 'PAID', order_status: 'CONFIRMED' });
+    }
+  } else if (['PENDING', 'PROCESSING', 'NEEDS_ATTENTION'].includes(status)) {
+    const order = await Order.findByPk(refund.order_id);
+    if (order && !['REFUNDED', 'PARTIALLY_REFUNDED'].includes(order.payment_status)) {
+      await order.update({ payment_status: 'REFUND_PENDING' });
+    }
+  }
+  return { ignored: false, refund };
+};
+
+const reconcileRefund = async ({ refundId }) => {
+  const refund = await Refund.findByPk(refundId);
+  if (!refund) throw fail(404, 'Refund not found.');
+  if (!refund.provider_refund_id && !refund.provider_reference) throw fail(409, 'This refund has no Paystack reference to reconcile.');
+  const query = new URLSearchParams({ reference: refund.provider_reference });
+  const list = await paystackRequest(`/refund?${query.toString()}`, { method: 'GET' });
+  const match = Array.isArray(list) ? list.find((item) =>
+    String(item.reference || item.refund_reference || '') === refund.provider_reference
+  ) : null;
+  if (!match) throw fail(404, 'Paystack has not returned this refund reference yet. Do not create a duplicate refund.');
+  return handleProviderRefundEvent({
+    refund_reference: refund.provider_reference,
+    transaction_reference: match.transaction_reference || match.transaction && match.transaction.reference,
+    amount: match.amount,
+    currency: match.currency,
+    status: match.status,
+    id: match.id
+  });
+};
+
+module.exports = { requestRefund, handleProviderRefundEvent, reconcileRefund };
