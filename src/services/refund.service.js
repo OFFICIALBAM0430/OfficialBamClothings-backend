@@ -99,7 +99,14 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
       provider_status: providerRefund.status || status,
       provider_refund_id: providerRefund.id ? String(providerRefund.id) : null
     });
-    if (status === 'PROCESSED') await finalizeProcessedRefund(setup.refund.id);
+    if (status === 'PROCESSED') {
+      await finalizeProcessedRefund(setup.refund.id);
+    } else if (activeStatuses.includes(status)) {
+      const currentOrder = await Order.findByPk(setup.order.id);
+      if (currentOrder && !['REFUNDED', 'PARTIALLY_REFUNDED'].includes(currentOrder.payment_status)) {
+        await currentOrder.update({ payment_status: 'REFUND_PENDING' });
+      }
+    }
     return await Refund.findByPk(setup.refund.id);
   } catch (error) {
     // A network timeout can occur after Paystack accepted the request. Keep the
