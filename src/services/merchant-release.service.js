@@ -24,6 +24,7 @@ const markOrderDelivered = async ({ orderId, adminUserId }) => {
     await order.update({
       delivered_at: deliveredAt,
       return_window_ends_at: returnWindowEndsAt,
+      delivered_by: adminUserId,
       fulfilment_status: 'DELIVERED',
       order_status: 'DELIVERED'
     }, { transaction });
