@@ -157,7 +157,7 @@ const handleProviderRefundEvent = async (eventData) => {
     const payment = await Payment.findOne({ where: { provider: 'PAYSTACK', provider_reference: transactionReference } });
     if (payment) {
       const amount = Number(eventData.amount);
-      refund = await Refund.findOne({
+      const candidates = await Refund.findAll({
         where: {
           payment_id: payment.id,
           amount_minor: amount,
@@ -165,6 +165,9 @@ const handleProviderRefundEvent = async (eventData) => {
         },
         order: [['created_at', 'ASC']]
       });
+      // Without a refund reference, do not guess when multiple partial refunds
+      // have the same amount. Leave the event for manual reconciliation.
+      if (candidates.length === 1) refund = candidates[0];
     }
   }
   if (!refund) return { ignored: true };
