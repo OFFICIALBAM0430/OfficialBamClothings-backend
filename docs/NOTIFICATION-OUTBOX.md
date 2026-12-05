@@ -57,6 +57,7 @@ Administrators can inspect delivery counts, the oldest pending event age, and re
 
 ```
 GET /api/v1/financial-reconciliation/admin/notification-outbox
+GET /api/v1/financial-reconciliation/admin/email-notification-outbox
 ```
 
-The endpoint is protected by the existing ADMIN/SUPER_ADMIN authorization middleware. It does not return customer message text or notification data.
+Both endpoints are protected by the existing ADMIN/SUPER_ADMIN authorization middleware. It does not return customer message text or notification data.
