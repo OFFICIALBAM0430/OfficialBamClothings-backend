@@ -23,6 +23,9 @@ const ACTIVE_REFUND_STATUSES = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', '
 const IN_FLIGHT_STATUSES = ['TRANSFER_INITIATING', 'TRANSFER_UNKNOWN', 'TRANSFER_PENDING', 'TRANSFER_OTP_REQUIRED'];
 
 const initiateSupplierPayoutTransfer = async ({ payoutId, adminUserId }) => {
+  if (String(process.env.PAYSTACK_SUPPLIER_TRANSFERS_ENABLED).toLowerCase() !== 'true') {
+    throw fail(503, 'Supplier bank transfers are disabled. Enable PAYSTACK_SUPPLIER_TRANSFERS_ENABLED only after live payout readiness checks.');
+  }
   const setup = await sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
   }, async (transaction) => {
