@@ -5,6 +5,7 @@ const { sequelize } = require('../config/database');
 
 module.exports = sequelize.define('FinancialAuditLog', {
   id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
+  outbox_event_id: { type: DataTypes.UUID, allowNull: true, unique: true },
   admin_user_id: { type: DataTypes.BIGINT, allowNull: false },
   action: { type: DataTypes.STRING(80), allowNull: false },
   entity_type: { type: DataTypes.STRING(40), allowNull: false },
