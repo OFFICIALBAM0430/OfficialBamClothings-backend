@@ -106,6 +106,15 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
       entityId: refund.id,
       metadata: { status: refund.status, amount_minor: refund.amount_minor, currency_code: refund.currency_code }
     });
+    await enqueueNotification({
+      transaction,
+      userId: order.user_id,
+      type: 'REFUND_REQUESTED',
+      title: 'Refund request received',
+      message: `Your refund request for order ${order.order_number} has been received and is being processed.`,
+      data: { order_id: String(order.id), order_number: order.order_number, refund_id: String(refund.id) },
+      dedupeKey: `refund-requested:${refund.id}`
+    });
     return { order, payment, refund };
   });
 
@@ -377,6 +386,15 @@ const handleProviderRefundEvent = async (eventData) => {
         payment_status: nextStatus,
         order_status: fullyRefunded ? 'REFUNDED' : processedAmount > 0 ? 'PARTIALLY_REFUNDED' : 'CONFIRMED'
       }, { transaction });
+      await enqueueNotification({
+        transaction,
+        userId: order.user_id,
+        type: 'REFUND_FAILED',
+        title: 'Refund could not be completed',
+        message: `Your refund request for order ${order.order_number} could not be completed. Please contact support if you need assistance.`,
+        data: { order_id: String(order.id), order_number: order.order_number, refund_id: String(lockedRefund.id) },
+        dedupeKey: `refund-failed:${lockedRefund.id}`
+      });
     } else if (['PENDING', 'PROCESSING', 'NEEDS_ATTENTION'].includes(status)) {
       if (!['REFUNDED', 'PARTIALLY_REFUNDED'].includes(order.payment_status)) {
         await order.update({ payment_status: 'REFUND_PENDING' }, { transaction });
