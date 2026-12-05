@@ -158,6 +158,7 @@ module.exports = {
   OrderItem,
   Payment,
   Refund,
+  RefundReconciliationEvent,
   LedgerAccount,
   LedgerTransaction,
   LedgerEntry,
