@@ -11,6 +11,7 @@ jest.mock('../models', () => ({
   Refund: { findOne: jest.fn() },
   MerchantRelease: { findOne: jest.fn() },
   Supplier: { findByPk: jest.fn() },
+  SupplierPayoutDestination: { findOne: jest.fn() },
   SupplierPayout: { findOne: jest.fn(), findByPk: jest.fn(), findAll: jest.fn(), create: jest.fn(), findAndCountAll: jest.fn() },
   User: {}
 }));
@@ -56,6 +57,7 @@ beforeEach(() => {
     { currency_code: 'NGN', status: 'SUCCESS' }
   ]);
   models.Supplier.findByPk.mockResolvedValue({ id: 9, status: 'ACTIVE' });
+  models.SupplierPayoutDestination.findOne.mockResolvedValue({ id: 12, status: 'ACTIVE', currency_code: 'NGN' });
   models.SupplierPayout.findAll.mockResolvedValue([]);
   models.OrderItem.findAll.mockResolvedValue([
     { supplier_id: 9, supplier_cost_minor: '12000', supplier_currency_code: 'NGN', quantity: 2 },
@@ -136,6 +138,29 @@ describe('supplier payout approval workflow', () => {
     }, { transaction: tx });
     expect(approved.status).toBe('APPROVED_AWAITING_TRANSFER');
     expect(approved.approved_by).toBe(4);
+  });
+
+  test('blocks payout approval if supplier has no independently verified bank destination', async () => {
+    const payout = {
+      id: 83,
+      order_id: 41,
+      supplier_id: 9,
+      amount_minor: '24000',
+      currency_code: 'NGN',
+      status: 'PENDING_APPROVAL',
+      requested_by: 3,
+      update: jest.fn()
+    };
+    models.SupplierPayout.findByPk.mockResolvedValue(payout);
+    models.SupplierPayoutDestination.findOne.mockResolvedValue(null);
+
+    await expect(service.approveSupplierPayout({
+      payoutId: 83,
+      adminUserId: 4
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(reserveSupplierPayout).not.toHaveBeenCalled();
+    expect(payout.update).not.toHaveBeenCalled();
   });
 
   test('does not mark payout approved when ledger reservation fails', async () => {
