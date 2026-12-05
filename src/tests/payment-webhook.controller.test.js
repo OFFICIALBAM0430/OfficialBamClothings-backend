@@ -12,9 +12,14 @@ jest.mock('../services/supplier-transfer.service', () => ({
   handleProviderTransferEvent: jest.fn()
 }));
 
+jest.mock('../services/webhook-inbox.service', () => ({
+  enqueueWebhookEvent: jest.fn()
+}));
+
 const paymentService = require('../services/paystack.service');
 const supplierTransferService = require('../services/supplier-transfer.service');
 const refundService = require('../services/refund.service');
+const webhookInbox = require('../services/webhook-inbox.service');
 const controller = require('../controllers/payment.controller');
 
 const makeResponse = () => {
@@ -33,6 +38,47 @@ describe('Paystack payment webhook controller', () => {
     paymentService.verifyWebhookSignature.mockReturnValue(true);
     supplierTransferService.handleProviderTransferEvent.mockResolvedValue({ ignored: false });
     refundService.handleProviderRefundEvent.mockResolvedValue({ ignored: false });
+    webhookInbox.enqueueWebhookEvent.mockResolvedValue({ id: 'evt-1', duplicate: false, status: 'PENDING' });
+  });
+
+
+  test('persists a signature-verified Paystack event in the durable inbox when enabled', async () => {
+    const previous = process.env.WEBHOOK_INBOX_ENABLED;
+    process.env.WEBHOOK_INBOX_ENABLED = 'true';
+    const event = { event: 'charge.success', data: { reference: 'OBC-1' } };
+    const body = Buffer.from(JSON.stringify(event));
+    const req = { body, get: jest.fn().mockReturnValue('valid-signature') };
+    const res = makeResponse();
+
+    try {
+      await controller.webhook(req, res);
+      expect(webhookInbox.enqueueWebhookEvent).toHaveBeenCalledWith({
+        provider: 'PAYSTACK', rawBody: body, event
+      });
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(paymentService.verifyWebhookSignature).toHaveBeenCalledWith('valid-signature', body);
+    } finally {
+      if (previous === undefined) delete process.env.WEBHOOK_INBOX_ENABLED;
+      else process.env.WEBHOOK_INBOX_ENABLED = previous;
+    }
+  });
+
+  test('returns 500 when a verified Paystack event cannot be durably recorded', async () => {
+    const previous = process.env.WEBHOOK_INBOX_ENABLED;
+    process.env.WEBHOOK_INBOX_ENABLED = 'true';
+    webhookInbox.enqueueWebhookEvent.mockRejectedValue(new Error('database unavailable'));
+    const body = Buffer.from(JSON.stringify({ event: 'charge.success', data: { reference: 'OBC-2' } }));
+    const req = { body, get: jest.fn().mockReturnValue('valid-signature') };
+    const res = makeResponse();
+
+    try {
+      await controller.webhook(req, res);
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(paymentService.verifyAndRecordPayment).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env.WEBHOOK_INBOX_ENABLED;
+      else process.env.WEBHOOK_INBOX_ENABLED = previous;
+    }
   });
 
   test('uses the signed transfer event name instead of a stale data.status value', async () => {
