@@ -1,7 +1,7 @@
 'use strict';
 
 const { Op } = require('sequelize');
-const { Payment, Refund, MerchantRelease, LedgerAccount, LedgerEntry, LedgerTransaction } = require('../models');
+const { Payment, Refund, MerchantRelease, LedgerAccount, LedgerEntry, LedgerTransaction, SupplierPayout, RefundReconciliationEvent } = require('../models');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const toMinorString = (value) => BigInt(value || 0).toString();
@@ -211,4 +211,79 @@ const getOperationalExceptions = async ({ now = new Date() } = {}) => {
   };
 };
 
-module.exports = { getSummary, listLedgerTransactions, getOperationalExceptions };
+
+const getAdminDashboard = async () => {
+  const [summary, operational, payoutRows, releaseRows, reconciliationRows] = await Promise.all([
+    getSummary(),
+    getOperationalExceptions(),
+    SupplierPayout.findAll({
+      attributes: ['id', 'payout_reference', 'order_id', 'supplier_id', 'amount_minor', 'currency_code', 'status', 'transfer_status', 'created_at', 'updated_at'],
+      order: [['created_at', 'DESC']],
+      limit: 20
+    }),
+    MerchantRelease.findAll({
+      attributes: ['id', 'order_id', 'amount_minor', 'currency_code', 'status', 'ledger_reference', 'released_at'],
+      order: [['released_at', 'DESC']],
+      limit: 20
+    }),
+    RefundReconciliationEvent.findAll({
+      attributes: ['id', 'refund_id', 'admin_user_id', 'action', 'outcome', 'provider_status', 'created_at'],
+      order: [['created_at', 'DESC']],
+      limit: 20
+    })
+  ]);
+
+  const payoutStatusCounts = {};
+  for (const payout of payoutRows) {
+    payoutStatusCounts[payout.status] = (payoutStatusCounts[payout.status] || 0) + 1;
+  }
+
+  return {
+    generated_at: new Date().toISOString(),
+    financial_summary: summary,
+    operational_exceptions: operational,
+    supplier_payouts: {
+      recent: payoutRows.map((item) => ({
+        id: String(item.id),
+        payout_reference: item.payout_reference,
+        order_id: String(item.order_id),
+        supplier_id: String(item.supplier_id),
+        amount_minor: String(item.amount_minor),
+        currency_code: item.currency_code,
+        status: item.status,
+        transfer_status: item.transfer_status,
+        created_at: item.created_at,
+        updated_at: item.updated_at
+      })),
+      recent_count: payoutRows.length,
+      status_counts_in_recent_20: payoutStatusCounts
+    },
+    merchant_releases: {
+      recent: releaseRows.map((item) => ({
+        id: String(item.id),
+        order_id: String(item.order_id),
+        amount_minor: String(item.amount_minor),
+        currency_code: item.currency_code,
+        status: item.status,
+        ledger_reference: item.ledger_reference,
+        released_at: item.released_at
+      }))
+    },
+    refund_reconciliation_history: reconciliationRows.map((item) => ({
+      id: String(item.id),
+      refund_id: String(item.refund_id),
+      admin_user_id: String(item.admin_user_id),
+      action: item.action,
+      outcome: item.outcome,
+      provider_status: item.provider_status,
+      created_at: item.created_at
+    })),
+    limitations: [
+      'Dashboard figures represent internal application records, not confirmed Paystack bank settlements.',
+      'Supplier payout status counts cover the 20 most recent payout records only.',
+      'The dashboard is read-only and does not initiate refunds, approve payouts or send transfers.'
+    ]
+  };
+};
+
+module.exports = { getSummary, listLedgerTransactions, getOperationalExceptions, getAdminDashboard };
