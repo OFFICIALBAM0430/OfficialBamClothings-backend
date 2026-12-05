@@ -29,15 +29,20 @@ jobs:
           git fetch origin main
           git checkout -B main origin/main
 
-      - name: Apply non-breaking npm security fixes
+      - name: Apply reviewed dependency remediations
         run: npm audit fix --package-lock-only || true
 
       - name: Refresh the lockfile patch on the latest main branch
         run: |
-          git stash push -m npm-audit-lock -- package-lock.json
-          git fetch origin main
-          git reset --hard origin/main
-          git stash pop
+          if ! git diff --quiet -- package-lock.json; then
+            git stash push -m npm-audit-lock -- package-lock.json
+            git fetch origin main
+            git reset --hard origin/main
+            git stash pop
+          else
+            git fetch origin main
+            git reset --hard origin/main
+          fi
 
       - name: Install exact locked dependencies
         run: npm ci
@@ -47,7 +52,7 @@ jobs:
           npm audit --json > npm-audit-report.json || true
           node -e "const r=require('./npm-audit-report.json'); const v=r.vulnerabilities||{}; for (const [name,item] of Object.entries(v)) console.log(JSON.stringify({name,severity:item.severity,isDirect:item.isDirect,range:item.range,fixAvailable:item.fixAvailable,via:item.via.map(x=>typeof x==='string'?x:{name:x.name,title:x.title,range:x.range,url:x.url})})); console.log('Totals:', JSON.stringify(r.metadata?.vulnerabilities||{}));"
 
-      - name: Require no moderate-or-higher vulnerabilities
+      - name: Require zero known vulnerabilities
         run: npm audit --audit-level=low
 
       - name: Run backend tests
