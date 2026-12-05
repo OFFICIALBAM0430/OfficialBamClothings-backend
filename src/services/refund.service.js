@@ -6,6 +6,7 @@ const { sequelize } = require('../config/database');
 const { User, Order, Payment, Refund, MerchantRelease, LedgerTransaction, RefundReconciliationEvent, SupplierPayout } = require('../models');
 const { refundFromEscrow, refundFromMerchantPayable } = require('./escrow-ledger.service');
 const { cancelUnsentSupplierPayoutsForRefund } = require('./supplier-payout.service');
+const { createNotification } = require('./notification.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const activeStatuses = ['INITIATING', 'INITIATION_UNKNOWN', 'PENDING', 'PROCESSING', 'NEEDS_ATTENTION'];
@@ -161,7 +162,7 @@ const requestRefund = async ({ orderId, amountMinor, reason, adminUserId }) => {
 };
 
 const finalizeProcessedRefund = async (refundId) => {
-  return sequelize.transaction({
+  const finalized = await sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
   }, async (transaction) => {
     // Read the immutable order reference first, then lock order before refund.
@@ -233,6 +234,21 @@ const finalizeProcessedRefund = async (refundId) => {
     }, { transaction });
     return lockedRefund;
   });
+
+  try {
+    const order = await Order.findByPk(finalized.order_id);
+    if (order) await createNotification({
+      userId: order.user_id,
+      type: 'REFUND_PROCESSED',
+      title: 'Refund processed',
+      message: `Your refund for order ${order.order_number} has been processed.`,
+      data: { order_id: String(order.id), order_number: order.order_number, refund_id: String(finalized.id) },
+      dedupeKey: `refund-processed:${finalized.id}`
+    });
+  } catch (notificationError) {
+    console.error('Refund notification could not be created:', notificationError.message);
+  }
+  return finalized;
 };
 
 const retryPendingRefundFinalizations = async ({ limit = 25 } = {}) => {
