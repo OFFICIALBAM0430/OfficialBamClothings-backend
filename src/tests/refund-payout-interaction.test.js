@@ -104,7 +104,7 @@ describe('refund and supplier payout interaction', () => {
       id: 9003
     });
 
-    expect(Refund.findByPk).toHaveBeenCalledTimes(2);
+    expect(Refund.findByPk).toHaveBeenCalledTimes(5);
     expect(Order.findByPk).toHaveBeenCalled();
     const lockedRefundCallOrder = Refund.findByPk.mock.invocationCallOrder[1];
     const orderLockCallOrder = Order.findByPk.mock.invocationCallOrder[0];
@@ -130,6 +130,27 @@ describe('refund and supplier payout interaction', () => {
 
     expect(result.stale).toBe(true);
     expect(refund.status).toBe('PROCESSED');
+    expect(refund.update).not.toHaveBeenCalled();
+    expect(refundFromMerchantPayable).not.toHaveBeenCalled();
+    expect(refundFromEscrow).not.toHaveBeenCalled();
+  });
+
+
+  test('does not downgrade a refund while processed provider status awaits ledger finalization', async () => {
+    refund.status = 'PROCESSING';
+    refund.provider_status = 'processed';
+
+    const result = await handleProviderRefundEvent({
+      refund_reference: 'OBC-RF-41-TEST',
+      amount: 25000,
+      currency: 'NGN',
+      status: 'pending',
+      id: 9001
+    });
+
+    expect(result.stale).toBe(true);
+    expect(refund.status).toBe('PROCESSING');
+    expect(refund.provider_status).toBe('processed');
     expect(refund.update).not.toHaveBeenCalled();
     expect(refundFromMerchantPayable).not.toHaveBeenCalled();
     expect(refundFromEscrow).not.toHaveBeenCalled();
