@@ -71,7 +71,7 @@ const getCart = async (userId) => {
 };
 
 const addItem = async (userId, { variant_id, quantity }) => {
-  return sequelize.transaction(async (transaction) => {
+  await sequelize.transaction(async (transaction) => {
     const variant = await ProductVariant.findOne({
       where: { id: variant_id, status: 'ACTIVE' },
       include: [{ model: Product, as: 'product', where: { status: 'ACTIVE' }, required: true }],
@@ -96,8 +96,8 @@ const addItem = async (userId, { variant_id, quantity }) => {
       await item.update({ quantity: nextQuantity }, { transaction });
     }
     await cart.update({ currency_code: variant.currency_code }, { transaction });
-    return getCart(userId);
   });
+  return getCart(userId);
 };
 
 const updateItem = async (userId, itemId, quantity) => {
