@@ -202,6 +202,20 @@ const releaseSupplierPayoutReservation = ({ payoutId, amountMinor, currencyCode 
 };
 
 
+
+const reverseSupplierPayoutSettlement = ({ payoutId, amountMinor, currencyCode }, options = {}) => {
+  return postJournal({
+    referenceType: 'SUPPLIER_PAYOUT_SETTLEMENT_REVERSAL',
+    referenceId: payoutId,
+    description: `Reversed supplier payout settlement ${payoutId} after Paystack returned the transfer funds.`,
+    currencyCode,
+    entries: [
+      { accountCode: `PAYMENT_CLEARING_${currencyCode}`, accountName: 'Paystack balance and payment clearing', accountType: 'ASSET', entryType: 'DEBIT', amountMinor },
+      { accountCode: `SUPPLIER_PAYOUT_PENDING_${currencyCode}`, accountName: 'Approved supplier payouts pending transfer', accountType: 'LIABILITY', entryType: 'CREDIT', amountMinor }
+    ]
+  }, options);
+};
+
 const settleSupplierPayout = ({ payoutId, amountMinor, currencyCode }, options = {}) => {
   return postJournal({
     referenceType: 'SUPPLIER_PAYOUT_SETTLEMENT',
@@ -234,4 +248,4 @@ const reserveSupplierPayout = ({ payoutId, amountMinor, currencyCode }, options 
   });
 };
 
-module.exports = { reserveSupplierPayout, releaseSupplierPayoutReservation, settleSupplierPayout, postJournal, postPaymentToEscrow, refundFromEscrow, refundFromMerchantPayable, releaseEscrowToMerchant };
+module.exports = { reserveSupplierPayout, releaseSupplierPayoutReservation, settleSupplierPayout, reverseSupplierPayoutSettlement, postJournal, postPaymentToEscrow, refundFromEscrow, refundFromMerchantPayable, releaseEscrowToMerchant };
