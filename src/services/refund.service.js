@@ -404,11 +404,13 @@ const retryRefundWithCustomerDetails = async ({ refundId, adminUserId, accountDe
       refund_id: refundId,
       admin_user_id: adminUserId,
       action: 'RETRY_WITH_CUSTOMER_DETAILS',
-      outcome: resolved ? 'RESOLVED' : 'PENDING',
+      outcome: resolved ? 'RESOLVED' : latestRefund && latestRefund.status === 'FAILED' ? 'FAILED' : 'PENDING',
       provider_status: latestRefund ? latestRefund.provider_status : null,
       details: resolved
         ? 'Paystack accepted the customer-detail retry and the refund ledger finalization completed.'
-        : 'Paystack accepted the customer-detail retry; the refund is still awaiting final processing.'
+        : latestRefund && latestRefund.status === 'FAILED'
+          ? 'Paystack reported that the retried refund failed.'
+          : 'Paystack accepted the customer-detail retry; the refund is still awaiting final processing.'
     });
     return { ...result, refund: latestRefund || result.refund };
   } catch (error) {
