@@ -256,6 +256,24 @@ describe('refund and supplier payout interaction', () => {
     }));
   });
 
+  test('notifies the customer when Paystack marks a refund failed', async () => {
+    const { handleProviderRefundEvent } = require('../services/refund.service');
+    await handleProviderRefundEvent({
+      refund_reference: 'OBC-RF-41-FAILED',
+      amount: 25000,
+      currency: 'NGN',
+      status: 'failed',
+      id: 9012
+    });
+
+    expect(enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      transaction,
+      userId: 17,
+      type: 'REFUND_FAILED',
+      dedupeKey: 'refund-failed:51'
+    }));
+  });
+
   test('uses order escrow for a refund before merchant release', async () => {
     MerchantRelease.findOne.mockResolvedValue(null);
 
