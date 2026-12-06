@@ -8,7 +8,7 @@ jest.mock('../config/database', () => ({
   }
 }));
 jest.mock('../models', () => ({
-  EmailNotificationOutbox: { findOrCreate: jest.fn(), findAll: jest.fn(), findOne: jest.fn(), findByPk: jest.fn(), update: jest.fn() },
+  EmailNotificationOutbox: { findOrCreate: jest.fn(), findAll: jest.fn(), findOne: jest.fn(), findByPk: jest.fn(), update: jest.fn(), count: jest.fn() },
   User: { findByPk: jest.fn() },
   NotificationPreference: { findOne: jest.fn() }
 }));
@@ -26,6 +26,20 @@ const service = require('../services/email-notification-outbox.service');
 
 describe('Brevo email notification outbox', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  test('reports expired processing leases separately from active email deliveries', async () => {
+    EmailNotificationOutbox.findAll
+      .mockResolvedValueOnce([{ status: 'PROCESSING', count: '2' }])
+      .mockResolvedValueOnce([]);
+    EmailNotificationOutbox.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'stale-1', created_at: new Date(Date.now() - 360_000) });
+    EmailNotificationOutbox.count.mockResolvedValue(1);
+    const result = await service.getEmailNotificationOutboxHealth();
+    expect(result.counts.PROCESSING).toBe(2);
+    expect(result.stale_processing_count).toBe(1);
+    expect(result.oldest_stale_processing_age_seconds).toBeGreaterThanOrEqual(360);
+  });
 
   test('requires the originating business transaction', async () => {
     await expect(service.enqueueEmailNotification({
