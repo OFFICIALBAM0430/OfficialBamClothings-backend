@@ -6,6 +6,7 @@ const { sequelize } = require('../config/database');
 const { Order, Shipment, ShipmentCheckpoint, MerchantRelease } = require('../models');
 const { enqueueNotification } = require('./notification-outbox.service');
 const aftership = require('../config/aftership');
+const { sendOperationalAlert } = require('./operational-alert.service');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const RETURN_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
@@ -158,6 +159,20 @@ const applyDeliveryToOrder = async (orderId, deliveredAt, transaction) => {
 
 const handleTrackingWebhook = async (event) => {
   const tracking = event && event.msg;
+  if (!event || typeof event.event !== 'string') return { ignored: true };
+
+  // Pending-time events are operational signals, not customer-facing delivery
+  // status changes. Keep them out of the order timeline and avoid persisting
+  // provider payloads that are not needed for the alert.
+  if (event.event === 'tracking_pending_time') {
+    await sendOperationalAlert({
+      event: 'AFTERSHIP_TRACKING_PENDING_TIME',
+      summary: 'AfterShip reports a shipment has remained in Pending status beyond the configured threshold. Review the AfterShip dashboard and confirm the carrier has received the parcel.',
+      errorCode: 'SHIPMENT_PENDING_THRESHOLD'
+    });
+    return { processed: true, pendingTimeAlert: true };
+  }
+
   if (!tracking || event.event !== 'tracking_update') return { ignored: true };
   const shipment = await Shipment.findOne({
     where: {
