@@ -38,12 +38,27 @@ describe('finance administrator step-up middleware', () => {
   test('allows a finance administrator with a verification from the last ten minutes', async () => {
     AuthSession.findOne.mockResolvedValue({
       id: 'session-1',
-      admin_mfa_verified_at: new Date(Date.now() - 30_000)
+      admin_mfa_verified_at: new Date(Date.now() - 30_000),
+      expires_at: new Date(Date.now() + 60 * 60 * 1000)
     });
     const req = { user: { id: 2, role: 'FINANCE_ADMIN', sessionId: 'session-1' } };
     const next = jest.fn();
     await requireRecentAdminMfa(req, makeResponse(), next);
     expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects an expired session even when the MFA timestamp is recent', async () => {
+    AuthSession.findOne.mockResolvedValue({
+      id: 'session-1',
+      admin_mfa_verified_at: new Date(),
+      expires_at: new Date(Date.now() - 1000)
+    });
+    const req = { user: { id: 2, role: 'FINANCE_ADMIN', sessionId: 'session-1' } };
+    const res = makeResponse();
+    const next = jest.fn();
+    await requireRecentAdminMfa(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
   });
 
   test('requires a new code after the ten-minute step-up window expires', async () => {
