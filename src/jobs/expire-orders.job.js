@@ -72,7 +72,7 @@ const expirePendingOrders = async () => {
       });
       if (expired) expiredCount += 1;
     } catch (error) {
-      console.error(`Could not expire order ${candidate.id}:`, error.message);
+      console.error(`Could not expire order ${candidate.id}:`, error.name || 'OrderExpiryError');
     }
   }
   return expiredCount;
@@ -84,7 +84,7 @@ const startOrderExpiryJob = () => {
       const count = await expirePendingOrders();
       if (count) console.log(`Expired ${count} unpaid order(s) and released stock reservations.`);
     } catch (error) {
-      console.error('Order expiry job failed:', error.message);
+      console.error('Order expiry job failed:', error.name || 'OrderExpiryError');
     }
   };
   run();
