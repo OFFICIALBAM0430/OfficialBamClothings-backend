@@ -1,5 +1,9 @@
 const { Op } = require('sequelize');
+const { sequelize } = require('../config/database');
 const { Category, Product, ProductVariant, ProductImage } = require('../models');
+const { uploadImageBuffer, deleteImage } = require('../config/cloudinary');
+const { hasValidImageSignature } = require('../middleware/product-image-upload.middleware');
+const { randomUUID } = require('crypto');
 
 const sendValidationError = (res, error, message = 'Invalid request.') => res.status(400).json({
   success: false,
@@ -189,10 +193,80 @@ const addProductImage = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
+const uploadProductImage = async (req, res, next) => {
+  let uploadedAsset;
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Select an image file in the image field.' });
+    }
+    if (!hasValidImageSignature(req.file.buffer)) {
+      return res.status(400).json({ success: false, message: 'The uploaded file is not a valid JPEG, PNG, or WebP image.' });
+    }
+
+    const product = await Product.findByPk(req.params.productId);
+    if (!product) return res.status(404).json({ success: false, message: 'Product not found.' });
+
+    if (req.body.variant_id) {
+      const variant = await ProductVariant.findOne({
+        where: { id: req.body.variant_id, product_id: product.id }
+      });
+      if (!variant) return res.status(400).json({ success: false, message: 'Image variant must belong to this product.' });
+    }
+
+    uploadedAsset = await uploadImageBuffer(req.file.buffer, {
+      folder: `officialbamclothings/products/${product.id}`,
+      public_id: `product-${product.id}-${randomUUID()}`,
+      overwrite: false
+    });
+
+    const image = await sequelize.transaction(async (transaction) => {
+      if (req.body.is_primary) {
+        await ProductImage.update(
+          { is_primary: false },
+          { where: { product_id: product.id }, transaction }
+        );
+      }
+      return ProductImage.create({
+        product_id: product.id,
+        variant_id: req.body.variant_id || null,
+        image_url: uploadedAsset.secure_url,
+        cloudinary_public_id: uploadedAsset.public_id,
+        alt_text: req.body.alt_text || null,
+        display_order: req.body.display_order,
+        is_primary: req.body.is_primary
+      }, { transaction });
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Product image uploaded successfully.',
+      data: image
+    });
+  } catch (error) {
+    if (uploadedAsset?.public_id) {
+      try { await deleteImage(uploadedAsset.public_id); } catch (cleanupError) {
+        console.error('Cloudinary cleanup failed after image upload error.');
+      }
+    }
+    return next(error);
+  }
+};
+
 const deleteProductImage = async (req, res, next) => {
   try {
     const image = await ProductImage.findByPk(req.params.id);
     if (!image) return res.status(404).json({ success: false, message: 'Product image not found.' });
+
+    if (image.cloudinary_public_id) {
+      try {
+        await deleteImage(image.cloudinary_public_id);
+      } catch (error) {
+        const cleanupError = new Error('Image storage could not delete this asset. The database record was retained.');
+        cleanupError.statusCode = 502;
+        return next(cleanupError);
+      }
+    }
+
     await image.destroy();
     return res.status(200).json({ success: true, message: 'Product image deleted.' });
   } catch (error) { return next(error); }
@@ -212,5 +286,6 @@ module.exports = {
   createVariant,
   updateVariant,
   addProductImage,
+  uploadProductImage,
   deleteProductImage
 };
