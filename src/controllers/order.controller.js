@@ -57,4 +57,12 @@ const getAdminOrder = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { createOrder, listCustomerOrders, getCustomerOrder, listAdminOrders, getAdminOrder };
+
+const markOrderProcessing = async (req, res, next) => {
+  try {
+    const order = await service.markOrderProcessing({ orderId: req.params.orderId, adminUserId: req.user.id });
+    return res.status(200).json({ success: true, message: 'Order marked as processing.', data: order });
+  } catch (error) { return next(error); }
+};
+
+module.exports = { createOrder, listCustomerOrders, getCustomerOrder, listAdminOrders, getAdminOrder, markOrderProcessing };
