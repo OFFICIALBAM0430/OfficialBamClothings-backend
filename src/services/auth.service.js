@@ -179,6 +179,121 @@ const createSession = async (user, transaction = null) => {
   };
 };
 
+
+const makePasswordResetEmail = (user, rawToken) => {
+  const baseUrl = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+  if (!baseUrl) throw new Error('FRONTEND_URL is required to build the password reset link');
+  const link = `${baseUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+  return {
+    subject: 'Reset your OfficialBamClothings password',
+    htmlContent: `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#101F3D"><h2>Password reset request</h2><p>Hello ${escapeHtml(user.first_name)},</p><p>Use the link below to choose a new password. The link expires in 30 minutes and can only be used once.</p><p><a href="${link}" style="background:#101F3D;color:#fff;padding:12px 20px;text-decoration:none">Reset password</a></p><p>If you did not request this, ignore this email. Your password will not change.</p></body></html>`,
+    textContent: `Reset your OfficialBamClothings password using this link: ${link}. The link expires in 30 minutes and can only be used once.`
+  };
+};
+
+const requestPasswordReset = async (email) => {
+  const user = await User.findOne({ where: { email, status: 'ACTIVE' } });
+  if (!user) return { accepted: true };
+  const { PasswordResetToken } = require('../models');
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  await User.sequelize.transaction(async (transaction) => {
+    await PasswordResetToken.update({ used_at: new Date() }, {
+      where: { user_id: user.id, used_at: null }, transaction
+    });
+    await PasswordResetToken.create({
+      user_id: user.id,
+      token_hash: hashToken(rawToken),
+      expires_at: new Date(Date.now() + 30 * 60 * 1000)
+    }, { transaction });
+  });
+  const emailPayload = makePasswordResetEmail(user, rawToken);
+  await sendTransactionalEmail({
+    to: user.email,
+    toName: `${user.first_name} ${user.last_name}`,
+    ...emailPayload,
+    tags: ['password-reset']
+  });
+  return { accepted: true };
+};
+
+const resetPassword = async (rawToken, newPassword) => {
+  const { PasswordResetToken } = require('../models');
+  const token = await PasswordResetToken.findOne({
+    where: { token_hash: hashToken(rawToken), used_at: null }
+  });
+  if (!token || new Date(token.expires_at).getTime() <= Date.now()) {
+    const error = new Error('Password reset link is invalid, expired, or already used.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  await User.sequelize.transaction(async (transaction) => {
+    const locked = await PasswordResetToken.findByPk(token.id, {
+      transaction, lock: transaction.LOCK.UPDATE
+    });
+    if (!locked || locked.used_at || new Date(locked.expires_at).getTime() <= Date.now()) {
+      const error = new Error('Password reset link is invalid, expired, or already used.');
+      error.statusCode = 400;
+      throw error;
+    }
+    await User.update({ password_hash: passwordHash }, { where: { id: locked.user_id }, transaction });
+    locked.used_at = new Date();
+    await locked.save({ transaction });
+    await PasswordResetToken.update({ used_at: new Date() }, {
+      where: { user_id: locked.user_id, used_at: null }, transaction
+    });
+    await AuthSession.update({ revoked_at: new Date() }, {
+      where: { user_id: locked.user_id, revoked_at: null }, transaction
+    });
+  });
+  return { password_reset: true, sessions_revoked: true };
+};
+
+const changePassword = async (userId, currentPassword, newPassword) => {
+  const user = await User.findByPk(userId);
+  if (!user || !user.password_hash || !(await bcrypt.compare(currentPassword, user.password_hash))) {
+    const error = new Error('Current password is incorrect.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  await User.sequelize.transaction(async (transaction) => {
+    await user.update({ password_hash: passwordHash }, { transaction });
+    await AuthSession.update({ revoked_at: new Date() }, {
+      where: { user_id: user.id, revoked_at: null }, transaction
+    });
+  });
+  return { password_changed: true, sessions_revoked: true };
+};
+
+const updateProfile = async (userId, input) => {
+  const user = await User.findByPk(userId);
+  if (!user) {
+    const error = new Error('Account not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+  const updates = {};
+  if (input.first_name !== undefined) updates.first_name = input.first_name;
+  if (input.last_name !== undefined) updates.last_name = input.last_name;
+  if (input.phone !== undefined) {
+    if (input.phone) {
+      const duplicate = await User.findOne({ where: { phone: input.phone } });
+      if (duplicate && String(duplicate.id) !== String(user.id)) {
+        const error = new Error('This phone number is already in use.');
+        error.statusCode = 409;
+        throw error;
+      }
+    }
+    updates.phone = input.phone || null;
+  }
+  await user.update(updates);
+  return {
+    id: user.id, first_name: user.first_name, last_name: user.last_name,
+    email: user.email, phone: user.phone
+  };
+};
+
 const login = async ({ email, password }) => {
   const user = await User.findOne({
     where: { email },
@@ -318,4 +433,4 @@ const logout = async (sessionId, userId) => {
   return { logged_out: true };
 };
 
-module.exports = { register, resendVerification, verifyEmail, login, refresh, logout, logoutAll, createSession };
+module.exports = { register, resendVerification, verifyEmail, login, refresh, logout, logoutAll, createSession, requestPasswordReset, resetPassword, changePassword, updateProfile };
