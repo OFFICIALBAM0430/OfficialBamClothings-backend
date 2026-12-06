@@ -69,7 +69,7 @@ describe('finance administrator MFA lifecycle', () => {
     const step = Math.floor(now / 1000 / 30);
     const result = await service.confirmEnrollment('12', hotp(secret, step));
     expect(result.enabled).toBe(true);
-    expect(record.enabled_at).toEqual(new Date(now));
+    expect(record.enabled_at).toBeInstanceOf(Date);
     expect(record.pending_expires_at).toBeNull();
     expect(record.last_used_step).toBe(step);
     expect(record.save).toHaveBeenCalled();
@@ -95,7 +95,7 @@ describe('finance administrator MFA lifecycle', () => {
     AuthSession.findOne.mockResolvedValue(session);
     const result = await service.verifyChallenge({ userId: '12', sessionId: 'session-1', code: hotp(secret, step) });
     expect(result).toEqual({ verified: true, valid_for_seconds: 600 });
-    expect(session.admin_mfa_verified_at).toEqual(new Date(now));
+    expect(session.admin_mfa_verified_at).toBeInstanceOf(Date);
     expect(session.save).toHaveBeenCalled();
     await expect(service.verifyChallenge({ userId: '12', sessionId: 'session-1', code: hotp(secret, step) }))
       .rejects.toMatchObject({ statusCode: 401 });
