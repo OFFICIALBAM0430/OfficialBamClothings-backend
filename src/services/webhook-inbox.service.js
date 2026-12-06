@@ -196,7 +196,7 @@ const getWebhookInboxHealth = async () => {
     counts[row.provider][row.status] = Number(row.count) || 0;
   }
   const oldestPending = await WebhookEvent.findOne({
-    where: { status: { [Op.in]: ['PENDING', 'FAILED'] } },
+    where: { status: { [Op.in]: ['PENDING', 'PROCESSING'] } },
     attributes: ['id', 'provider', 'event_type', 'received_at', 'attempts', 'status'],
     order: [['received_at', 'ASC']]
   });
