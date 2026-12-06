@@ -78,7 +78,7 @@ See [`.env.example`](.env.example) for the complete placeholder list. Important 
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Separate signing secrets |
 | `RATE_LIMIT_KEY_SECRET` | HMAC key for shared rate-limit client identifiers |
 | `TRUST_PROXY` | Trusted hosting proxy configuration |
-| `FRONTEND_URL` | Approved frontend origin and email link base |
+| `FRONTEND_URL` | Approved frontend origin and email verification/password reset link base |
 | `GOOGLE_CLIENT_ID` | Google OAuth web client ID |
 | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` | Transactional email provider |
 | `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET` | Paystack server-side integration |
@@ -103,14 +103,16 @@ All versioned routes use the `/api/v1` prefix.
 | Area | Base path | Purpose |
 | --- | --- | --- |
 | Health | `/api/v1/health` | Basic liveness response |
-| Authentication | `/api/v1/auth` | Registration, email verification, password login, Google sign-in, refresh, logout and logout-all |
+| Authentication | `/api/v1/auth` | Registration, email verification, password login/reset/change, profile editing, Google sign-in, refresh, logout and logout-all |
 | Admin MFA | `/api/v1/admin/mfa` | Finance authenticator enrollment and step-up challenge |
 | Catalogue | `/api/v1/catalogue` | Public categories/products and admin catalogue management |
 | Inventory | `/api/v1/inventory` | Inventory administration |
 | Suppliers | `/api/v1/suppliers` | Supplier records and management |
 | Cart | `/api/v1/cart` | Customer cart |
+| Wishlist | `/api/v1/wishlist` | Authenticated customer saved products |
+| Coupons | `/api/v1/coupons` | Coupon validation, admin creation, redemption limits and order discounts |
 | Shipping | `/api/v1/shipping` | Shipping options and shipment tracking |
-| Orders | `/api/v1/orders` | Authenticated order creation |
+| Orders | `/api/v1/orders` | Customer order creation/history plus protected admin order management |
 | Payments | `/api/v1/payments` | Payment initialization and verification |
 | Paystack webhook | `/api/v1/webhooks/paystack` | Signed Paystack webhook receiver |
 | AfterShip webhook | `/api/v1/webhooks/aftership` | Signed carrier webhook receiver |
@@ -175,3 +177,20 @@ Before launch, the release owner must verify all of the following outside CI:
 10. Keep real supplier transfers disabled until every payout gate has written approval.
 
 See [`docs/PRODUCTION-READINESS-CHECKLIST.md`](docs/PRODUCTION-READINESS-CHECKLIST.md). Passing tests does not prove that external providers, production credentials, backups, legal arrangements or live money movement are ready.
+
+
+## Latest storefront features and database migrations
+
+The storefront now includes customer profile editing, password change and email-based password reset, Google sign-in, persistent wishlists, server-side catalogue search/filter/sort/pagination, checkout coupon validation, and administrator pages for shipping zones/rates and coupons.
+
+The following migrations were added for these features:
+
+- `20261208100000-create-password-reset-tokens.js`
+- `20261208110000-create-wishlist-items.js`
+- `20261208120000-create-coupons-and-redemptions.js`
+
+Before deploying this backend revision, inspect the target database and apply pending migrations using the configured direct migration connection. The production migration command is `npm run migrate`; run it only after confirming the deployment environment and database backup. Do not run it from a local shell pointed at a production database without an approved change window.
+
+Password reset and verification email links use `FRONTEND_URL`. Google sign-in requires the same Google OAuth Web Client ID in backend `GOOGLE_CLIENT_ID` and frontend `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, with the exact frontend origins authorized in Google Cloud.
+
+Coupon percentage values are whole percentages (1–100). Fixed discounts, minimum spends and maximum discount caps are stored in integer minor currency units. Coupon usage is locked and recorded inside the order-creation transaction; the coupon is revalidated server-side when the order is created.
