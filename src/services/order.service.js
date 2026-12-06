@@ -9,6 +9,8 @@ const {
 } = require('../models');
 const { getActiveQuote } = require('./shipping.service');
 const { enqueueNotification } = require('./notification-outbox.service');
+const couponService = require('./coupon.service');
+const { CouponRedemption } = require('../models');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const safeMinor = (value, label) => {
@@ -29,7 +31,7 @@ const addressSnapshot = (address) => ({
   delivery_instructions: address.delivery_instructions
 });
 
-const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, idempotencyKey }) => {
+const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, couponCode = null, idempotencyKey }) => {
   if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length < 8 || idempotencyKey.trim().length > 100) {
     throw fail(400, 'A unique Idempotency-Key header between 8 and 100 characters is required.');
   }
@@ -95,7 +97,9 @@ const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, i
       throw fail(409, 'Product prices or cart quantities changed after the shipping quote. Request a new quote.');
     }
     const shippingMinor = safeMinor(quote.shipping_minor, 'shipping amount');
-    const totalMinor = safeMinor(subtotal + shippingMinor, 'order total');
+    const couponResult = couponCode ? await couponService.calculateCoupon({ userId, code: couponCode, subtotalMinor: subtotal, currencyCode: quote.currency_code, transaction, lock: true }) : null;
+    const discountMinor = couponResult ? safeMinor(couponResult.discountMinor, 'coupon discount') : 0;
+    const totalMinor = safeMinor(subtotal + shippingMinor - discountMinor, 'order total');
     const configuredMinutes = Number.parseInt(process.env.ORDER_RESERVATION_MINUTES || '30', 10);
     const reservationMinutes = Number.isInteger(configuredMinutes) ? Math.min(60, Math.max(5, configuredMinutes)) : 30;
     const reservationExpiresAt = new Date(Date.now() + reservationMinutes * 60 * 1000);
@@ -108,7 +112,8 @@ const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, i
       currency_code: quote.currency_code,
       subtotal_minor: subtotal,
       shipping_minor: shippingMinor,
-      discount_minor: 0,
+      discount_minor: discountMinor,
+      coupon_code: couponResult ? couponResult.couponCode : null,
       total_minor: totalMinor,
       order_status: 'PENDING_PAYMENT',
       payment_status: 'UNPAID',
@@ -116,6 +121,17 @@ const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, i
       reservation_expires_at: reservationExpiresAt,
       idempotency_key: idempotencyKey.trim()
     }, { transaction });
+
+    if (couponResult) {
+      await CouponRedemption.create({
+        coupon_id: couponResult.coupon.id,
+        user_id: userId,
+        order_id: order.id,
+        discount_minor: discountMinor,
+        currency_code: quote.currency_code
+      }, { transaction });
+      await couponResult.coupon.update({ usage_count: couponResult.coupon.usage_count + 1 }, { transaction });
+    }
 
     for (const line of lineItems) {
       const inventoryRows = await Inventory.findAll({
