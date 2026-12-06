@@ -103,7 +103,8 @@ const listQuerySchema = Joi.object({
   category: Joi.string().trim().max(120),
   collection_type: Joi.string().valid('MEN', 'WOMEN', 'ACCESSORIES'),
   featured: Joi.boolean(),
-  search: Joi.string().trim().max(150).allow('')
+  search: Joi.string().trim().max(150).allow(''),
+  sort: Joi.string().valid('NEWEST', 'PRICE_ASC', 'PRICE_DESC', 'NAME_ASC').default('NEWEST')
 });
 
 module.exports = {
