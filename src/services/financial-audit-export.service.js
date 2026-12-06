@@ -154,11 +154,21 @@ const getFinancialAuditExportHealth = async () => {
   );
   const counts = { PENDING: 0, PROCESSING: 0, DELIVERED: 0, FAILED: 0 };
   for (const row of grouped) counts[row.status] = Number(row.count) || 0;
-  const oldest = await sequelize.query(
-    "SELECT EXTRACT(EPOCH FROM (NOW() - MIN(created_at)))::integer AS age_seconds FROM financial_audit_export_outbox WHERE status IN ('PENDING', 'PROCESSING')",
-    { type: QueryTypes.SELECT }
-  );
-  return { counts, oldest_pending_age_seconds: oldest[0] && oldest[0].age_seconds !== null ? Number(oldest[0].age_seconds) : null };
+  const [oldest, recentFailed] = await Promise.all([
+    sequelize.query(
+      "SELECT EXTRACT(EPOCH FROM (NOW() - MIN(created_at)))::integer AS age_seconds FROM financial_audit_export_outbox WHERE status IN ('PENDING', 'PROCESSING')",
+      { type: QueryTypes.SELECT }
+    ),
+    sequelize.query(
+      'SELECT audit_log_id, attempts, last_error_code, created_at FROM financial_audit_export_outbox WHERE status = \'FAILED\' ORDER BY created_at DESC LIMIT 20',
+      { type: QueryTypes.SELECT }
+    )
+  ]);
+  return {
+    counts,
+    oldest_pending_age_seconds: oldest[0] && oldest[0].age_seconds !== null ? Number(oldest[0].age_seconds) : null,
+    recent_failed: recentFailed.map((row) => ({ audit_log_id: String(row.audit_log_id), attempts: Number(row.attempts), last_error_code: row.last_error_code, created_at: row.created_at }))
+  };
 };
 
 module.exports = { deliverFinancialAuditExport, retryFailedFinancialAuditExport, getFinancialAuditExportHealth, getSinkConfig, stableStringify };
