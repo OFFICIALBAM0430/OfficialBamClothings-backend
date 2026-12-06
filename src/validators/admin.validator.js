@@ -4,7 +4,7 @@ const listUsersQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(20),
   status: Joi.string().valid('ACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION'),
-  role: Joi.string().trim().valid('CUSTOMER', 'ADMIN', 'SUPER_ADMIN'),
+  role: Joi.string().trim().valid('CUSTOMER', 'ADMIN', 'FINANCE_ADMIN', 'SUPER_ADMIN'),
   search: Joi.string().trim().max(150).allow('')
 });
 
