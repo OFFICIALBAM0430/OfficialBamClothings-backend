@@ -6,6 +6,7 @@ const auditOutboxService = require('../services/financial-audit-outbox.service')
 const notificationOutboxService = require('../services/notification-outbox.service');
 const emailNotificationOutboxService = require('../services/email-notification-outbox.service');
 const webhookInboxService = require('../services/webhook-inbox.service');
+const auditExportService = require('../services/financial-audit-export.service');
 
 const summary = async (req, res, next) => {
   try {
@@ -75,6 +76,13 @@ const webhookInbox = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
+const auditExport = async (req, res, next) => {
+  try {
+    const data = await auditExportService.getFinancialAuditExportHealth();
+    return res.status(200).json({ success: true, data });
+  } catch (error) { return next(error); }
+};
+
 const auditLogs = async (req, res, next) => {
   try {
     const { page, limit, action, entity_type: entityType, entity_id: entityId, admin_user_id: adminUserId, from, to } = req.query;
@@ -88,5 +96,5 @@ const auditLogs = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { summary, transactions, exceptions, dashboard, auditLogs, auditOutbox, notificationOutbox, emailNotificationOutbox, webhookInbox };
+module.exports = { summary, transactions, exceptions, dashboard, auditLogs, auditOutbox, notificationOutbox, emailNotificationOutbox, webhookInbox, auditExport };
 
