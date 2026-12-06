@@ -18,6 +18,11 @@ const ProductImage = sequelize.define('ProductImage', {
     type: DataTypes.STRING(500),
     allowNull: false
   },
+  cloudinary_public_id: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+    unique: true
+  },
   alt_text: {
     type: DataTypes.STRING(255),
     allowNull: true
