@@ -1,6 +1,6 @@
 'use strict';
 
-jest.mock('../config/database', () => ({ sequelize: { query: jest.fn().mockResolvedValue([{ event_key: 'TEST' }]) } }));
+jest.mock('../config/database', () => ({ sequelize: { query: jest.fn() } }));
 
 jest.mock('../config/email', () => ({
   sendTransactionalEmail: jest.fn(),
@@ -10,6 +10,7 @@ jest.mock('../config/email', () => ({
 }));
 
 const { sendTransactionalEmail } = require('../config/email');
+const { sequelize } = require('../config/database');
 const { sendOperationalAlert } = require('../services/operational-alert.service');
 
 describe('operational email alerts', () => {
@@ -17,6 +18,17 @@ describe('operational email alerts', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    const claimedEvents = new Set();
+    sequelize.query.mockImplementation(async (sql, options) => {
+      const eventKey = options.replacements.eventKey;
+      if (sql.includes('INSERT INTO operational_alert_states')) {
+        if (claimedEvents.has(eventKey)) return [];
+        claimedEvents.add(eventKey);
+        return [{ event_key: eventKey }];
+      }
+      if (sql.includes('SET lease_token = NULL, locked_until = NULL')) claimedEvents.delete(eventKey);
+      return [];
+    });
     process.env = {
       ...originalEnv,
       OPERATIONAL_ALERTS_ENABLED: 'true',
