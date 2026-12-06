@@ -7,6 +7,7 @@ const { requireRecentAdminMfa } = require('../middleware/require-admin-mfa.middl
 
 const router = express.Router();
 const adminOnly = [authenticate, authorize('ADMIN', 'FINANCE_ADMIN', 'SUPER_ADMIN'), requireRecentAdminMfa];
+const financeOnly = [authenticate, authorize('FINANCE_ADMIN', 'SUPER_ADMIN'), requireRecentAdminMfa];
 
 router.get('/admin/dashboard', ...adminOnly, controller.dashboard);
 router.get('/admin/audit-logs', ...adminOnly, controller.auditLogs);
@@ -18,5 +19,6 @@ router.get('/admin/financial-audit-export', ...adminOnly, controller.auditExport
 router.get('/admin/summary', ...adminOnly, controller.summary);
 router.get('/admin/ledger-transactions', ...adminOnly, controller.transactions);
 router.get('/admin/exceptions', ...adminOnly, controller.exceptions);
+router.post('/admin/payments/:reference/reconcile', ...financeOnly, controller.reconcilePayment);
 
 module.exports = router;
