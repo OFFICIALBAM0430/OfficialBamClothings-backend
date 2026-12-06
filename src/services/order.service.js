@@ -235,7 +235,7 @@ const customerOrderIncludes = [
   {
     model: require('../models').Payment,
     as: 'payments',
-    attributes: ['id', 'provider', 'amount_minor', 'currency_code', 'status', 'verified_at', 'createdAt']
+    attributes: ['id', 'provider', 'provider_reference', 'amount_minor', 'currency_code', 'status', 'verified_at', 'createdAt']
   },
   {
     model: require('../models').Refund,
