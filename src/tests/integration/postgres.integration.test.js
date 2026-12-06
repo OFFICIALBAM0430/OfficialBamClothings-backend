@@ -1,5 +1,7 @@
 'use strict';
 
+const { QueryTypes } = require('sequelize');
+
 const enabled = process.env.RUN_POSTGRES_INTEGRATION_TESTS === 'true';
 const describePostgres = enabled ? describe : describe.skip;
 
@@ -78,6 +80,14 @@ describePostgres('PostgreSQL production-control integration', () => {
       outcome: 'SUCCESS',
       metadata: { source: 'postgres-integration-test' }
     });
+    const exported = await sequelize.query(
+      'SELECT audit_log_id, event_payload, status FROM financial_audit_export_outbox WHERE audit_log_id = :id',
+      { replacements: { id: audit.id }, type: QueryTypes.SELECT }
+    );
+    expect(exported).toHaveLength(1);
+    expect(String(exported[0].audit_log_id)).toBe(String(audit.id));
+    expect(exported[0].event_payload.action).toBe('INTEGRATION_TEST');
+    expect(exported[0].status).toBe('PENDING');
 
     await expect(sequelize.query(
       'UPDATE financial_audit_logs SET outcome = :outcome WHERE id = :id',
