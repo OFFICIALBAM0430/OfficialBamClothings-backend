@@ -35,6 +35,18 @@ describe('external financial audit export', () => {
     expect(stableStringify({ z: 1, a: { y: 2, x: 3 } })).toBe('{"a":{"x":3,"y":2},"z":1}');
   });
 
+  test('returns failed export references and queue age without exposing audit payloads', async () => {
+    sequelize.query
+      .mockResolvedValueOnce([{ status: 'FAILED', count: 1 }, { status: 'PENDING', count: 2 }])
+      .mockResolvedValueOnce([{ age_seconds: 420 }])
+      .mockResolvedValueOnce([{ audit_log_id: '99', attempts: 12, last_error_code: 'Error', created_at: new Date() }]);
+    const result = await require('../services/financial-audit-export.service').getFinancialAuditExportHealth();
+    expect(result.counts).toMatchObject({ FAILED: 1, PENDING: 2 });
+    expect(result.oldest_pending_age_seconds).toBe(420);
+    expect(result.recent_failed).toEqual([expect.objectContaining({ audit_log_id: '99', attempts: 12, last_error_code: 'Error' })]);
+    expect(JSON.stringify(result)).not.toContain('event_payload');
+  });
+
   test('does not access storage while disabled', async () => {
     process.env.FINANCIAL_AUDIT_EXPORT_ENABLED = 'false';
     await expect(deliverFinancialAuditExport()).resolves.toEqual({ skipped: true, reason: 'disabled' });
