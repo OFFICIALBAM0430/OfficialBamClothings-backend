@@ -7,14 +7,16 @@ jest.mock('../models', () => ({
   Order: { findAll: jest.fn(), findByPk: jest.fn() },
   Payment: { update: jest.fn() },
   StockReservation: { findAll: jest.fn() },
-  Inventory: { findByPk: jest.fn() }
+  Inventory: { findByPk: jest.fn() },
+  Coupon: { findByPk: jest.fn() },
+  CouponRedemption: { findOne: jest.fn() }
 }));
 jest.mock('../services/notification-outbox.service', () => ({
   enqueueNotification: jest.fn().mockResolvedValue(undefined)
 }));
 
 const { sequelize } = require('../config/database');
-const { Order, Payment, StockReservation } = require('../models');
+const { Order, Payment, StockReservation, Coupon, CouponRedemption } = require('../models');
 const { enqueueNotification } = require('../services/notification-outbox.service');
 const { expirePendingOrders } = require('../jobs/expire-orders.job');
 
@@ -35,6 +37,7 @@ describe('expire pending orders', () => {
     });
     StockReservation.findAll.mockResolvedValue([]);
     Payment.update.mockResolvedValue([1]);
+    CouponRedemption.findOne.mockResolvedValue(null);
   });
 
   test('queues order expired notification in the same transaction that releases reservations', async () => {
@@ -53,3 +56,16 @@ describe('expire pending orders', () => {
     }));
   });
 });
+
+  test('releases a reserved coupon use when an unpaid order expires', async () => {
+    const redemption = { id: 8, coupon_id: 9, destroy: jest.fn().mockResolvedValue(undefined) };
+    const coupon = { id: 9, usage_count: 3, update: jest.fn().mockResolvedValue(undefined) };
+    CouponRedemption.findOne.mockResolvedValue(redemption);
+    Coupon.findByPk.mockResolvedValue(coupon);
+
+    const count = await expirePendingOrders();
+
+    expect(count).toBe(1);
+    expect(coupon.update).toHaveBeenCalledWith({ usage_count: 2 }, expect.objectContaining({ transaction: expect.any(Object) }));
+    expect(redemption.destroy).toHaveBeenCalledWith(expect.objectContaining({ transaction: expect.any(Object) }));
+  });
