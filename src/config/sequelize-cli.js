@@ -14,7 +14,9 @@ module.exports = {
   },
   production: {
     ...common,
-    use_env_variable: 'DATABASE_URL',
+    // Use Neon's direct (non-pooled) endpoint for schema migrations.
+    // Keep the pooled DATABASE_URL for normal application traffic.
+    use_env_variable: 'MIGRATION_DATABASE_URL',
     dialectOptions: {
       ssl: {
         require: true,
