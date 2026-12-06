@@ -73,7 +73,7 @@ describe('operational email alerts', () => {
     sendTransactionalEmail.mockResolvedValue({ messageId: 'alert-2' });
     await sendOperationalAlert({ event: 'QUEUE_FAILURE', summary: 'First' });
     const repeated = await sendOperationalAlert({ event: 'QUEUE_FAILURE', summary: 'Second' });
-    expect(repeated).toEqual({ skipped: true, reason: 'cooldown' });
+    expect(repeated).toEqual({ skipped: true, reason: 'cooldown_or_in_progress' });
     expect(sendTransactionalEmail).toHaveBeenCalledTimes(1);
   });
 
@@ -83,6 +83,14 @@ describe('operational email alerts', () => {
     const second = await sendOperationalAlert({ event: 'DATABASE_FAILURE' });
     expect(second).toEqual({ sent: true });
     expect(sendTransactionalEmail).toHaveBeenCalledTimes(2);
+  });
+
+  test('falls back to Brevo when PostgreSQL is unavailable', async () => {
+    sequelize.query.mockRejectedValueOnce(new Error('database unavailable'));
+    sendTransactionalEmail.mockResolvedValue({ messageId: 'fallback-1' });
+    await expect(sendOperationalAlert({ event: 'DATABASE_UNAVAILABLE' })).resolves.toEqual({ sent: true, fallback: true });
+    expect(sendTransactionalEmail).toHaveBeenCalledTimes(1);
+    expect(sendTransactionalEmail.mock.calls[0][0].tags).toContain('database-fallback');
   });
 
   test('does not start cooldown when provider delivery fails', async () => {
