@@ -7,6 +7,7 @@ const { getFinancialAuditOutboxHealth } = require('./financial-audit-outbox.serv
 const { getNotificationOutboxHealth } = require('./notification-outbox.service');
 const { getEmailNotificationOutboxHealth } = require('./email-notification-outbox.service');
 const { getOperationalExceptions } = require('./financial-reconciliation.service');
+const { getFinancialAuditExportHealth } = require('./financial-audit-export.service');
 
 const STALE_AFTER_SECONDS = 5 * 60;
 
@@ -72,6 +73,13 @@ const runOperationalMonitoring = async () => {
     checks.push((async () => {
       const health = await getEmailNotificationOutboxHealth();
       await inspectQueue({ name: 'EMAIL_NOTIFICATION_OUTBOX', pendingCount: health.counts.PENDING, failedCount: health.counts.FAILED, pendingAge: health.oldest_pending_age_seconds });
+    })());
+  }
+
+  if (process.env.FINANCIAL_AUDIT_EXPORT_ENABLED === 'true') {
+    checks.push((async () => {
+      const health = await getFinancialAuditExportHealth();
+      await inspectQueue({ name: 'FINANCIAL_AUDIT_EXPORT', pendingCount: health.counts.PENDING + health.counts.PROCESSING, failedCount: health.counts.FAILED, pendingAge: health.oldest_pending_age_seconds });
     })());
   }
 
