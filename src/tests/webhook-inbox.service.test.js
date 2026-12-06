@@ -93,7 +93,7 @@ describe('durable webhook inbox', () => {
     const claimed = { id: 'evt-2', provider: 'PAYSTACK', payload: {
       event: 'transfer.reversed',
       data: { reference: 'ref-2', amount: 1000, currency: 'NGN', status: 'success' }
-    }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), lock_token: null, attempts: 1, update: jest.fn() };
+    }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), lock_token: 'lease-token', attempts: 1, update: jest.fn() };
     WebhookEvent.findByPk.mockResolvedValue(claimed);
     WebhookEvent.update.mockResolvedValue([1]);
     transfers.handleProviderTransferEvent.mockResolvedValue({});
