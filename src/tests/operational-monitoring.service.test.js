@@ -2,6 +2,7 @@
 
 jest.mock('../config/database', () => ({ sequelize: { authenticate: jest.fn().mockResolvedValue(true) } }));
 jest.mock('../services/financial-reconciliation.service', () => ({ getOperationalExceptions: jest.fn() }));
+jest.mock('../services/financial-audit-export.service', () => ({ getFinancialAuditExportHealth: jest.fn() }));
 jest.mock('../services/operational-alert.service', () => ({ sendOperationalAlert: jest.fn().mockResolvedValue({ sent: true }) }));
 jest.mock('../services/webhook-inbox.service', () => ({ getWebhookInboxHealth: jest.fn() }));
 jest.mock('../services/financial-audit-outbox.service', () => ({ getFinancialAuditOutboxHealth: jest.fn() }));
@@ -11,6 +12,7 @@ jest.mock('../services/email-notification-outbox.service', () => ({ getEmailNoti
 const { sendOperationalAlert } = require('../services/operational-alert.service');
 const { sequelize } = require('../config/database');
 const { getOperationalExceptions } = require('../services/financial-reconciliation.service');
+const { getFinancialAuditExportHealth } = require('../services/financial-audit-export.service');
 const { getWebhookInboxHealth } = require('../services/webhook-inbox.service');
 const { getFinancialAuditOutboxHealth } = require('../services/financial-audit-outbox.service');
 const { getNotificationOutboxHealth } = require('../services/notification-outbox.service');
@@ -23,13 +25,15 @@ describe('operational queue monitoring', () => {
     jest.clearAllMocks();
     sequelize.authenticate.mockResolvedValue(true);
     getOperationalExceptions.mockResolvedValue({ counts: { payments: 0, refunds: 0, supplier_payouts: 0 } });
+    getFinancialAuditExportHealth.mockResolvedValue({ counts: { PENDING: 0, PROCESSING: 0, FAILED: 0 }, oldest_pending_age_seconds: null });
     process.env = {
       ...originalEnv,
       OPERATIONAL_ALERTS_ENABLED: 'true',
       WEBHOOK_INBOX_ENABLED: 'true',
       FINANCIAL_AUDIT_OUTBOX_ENABLED: 'true',
       NOTIFICATION_OUTBOX_ENABLED: 'true',
-      EMAIL_NOTIFICATION_OUTBOX_ENABLED: 'true'
+      EMAIL_NOTIFICATION_OUTBOX_ENABLED: 'true',
+      FINANCIAL_AUDIT_EXPORT_ENABLED: 'true'
     };
   });
   afterAll(() => { process.env = originalEnv; });
@@ -57,7 +61,7 @@ describe('operational queue monitoring', () => {
     });
 
     const result = await runOperationalMonitoring();
-    expect(result).toEqual({ checks: 6, failures: 0, database_available: true });
+    expect(result).toEqual({ checks: 7, failures: 0, database_available: true });
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'WEBHOOK_INBOX_EVENTS_FAILED' }));
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'WEBHOOK_INBOX_QUEUE_BACKLOG' }));
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'FINANCIAL_AUDIT_OUTBOX_QUEUE_BACKLOG' }));
@@ -69,6 +73,7 @@ describe('operational queue monitoring', () => {
     process.env.FINANCIAL_AUDIT_OUTBOX_ENABLED = 'false';
     process.env.NOTIFICATION_OUTBOX_ENABLED = 'false';
     process.env.EMAIL_NOTIFICATION_OUTBOX_ENABLED = 'false';
+    process.env.FINANCIAL_AUDIT_EXPORT_ENABLED = 'false';
     const result = await runOperationalMonitoring();
     expect(result).toEqual({ checks: 2, failures: 0, database_available: true });
     expect(getWebhookInboxHealth).not.toHaveBeenCalled();
@@ -89,6 +94,7 @@ describe('operational queue monitoring', () => {
     process.env.FINANCIAL_AUDIT_OUTBOX_ENABLED = 'false';
     process.env.NOTIFICATION_OUTBOX_ENABLED = 'false';
     process.env.EMAIL_NOTIFICATION_OUTBOX_ENABLED = 'false';
+    process.env.FINANCIAL_AUDIT_EXPORT_ENABLED = 'false';
     const result = await runOperationalMonitoring();
     expect(result).toEqual({ checks: 2, failures: 1, database_available: true });
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({
