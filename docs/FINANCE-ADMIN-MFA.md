@@ -27,7 +27,7 @@ Set the resulting 64-character hexadecimal value as `ADMIN_MFA_ENCRYPTION_KEY`. 
 All routes require a valid bearer session and the current database role to be `FINANCE_ADMIN` or `SUPER_ADMIN`.
 
 1. `GET /api/v1/admin/mfa/status` — check enrollment state.
-2. `POST /api/v1/admin/mfa/enroll` — returns a one-time TOTP secret and `otpauth://` URI, valid for ten minutes. Display this only over HTTPS and never log or persist it in frontend analytics.
+2. `POST /api/v1/admin/mfa/enroll` with JSON `{"current_password":"your-current-password"}` — requires password reauthentication, then returns a one-time TOTP secret and `otpauth://` URI, valid for ten minutes. Display this only over HTTPS and never log or persist it in frontend analytics.
 3. `POST /api/v1/admin/mfa/confirm-enrollment` with JSON `{"code":"123456"}` — verifies the first authenticator code and enables MFA.
 4. `POST /api/v1/admin/mfa/challenge` with JSON `{"code":"123456"}` — records a successful step-up on the current session for ten minutes.
 
