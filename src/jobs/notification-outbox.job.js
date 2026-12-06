@@ -1,5 +1,7 @@
 'use strict';
 
+const { sendOperationalAlert } = require('../services/operational-alert.service');
+
 const { deliverNotificationOutbox } = require('../services/notification-outbox.service');
 
 let interval = null;
@@ -11,7 +13,8 @@ const runNotificationOutbox = async () => {
   try {
     await deliverNotificationOutbox({ limit: 50 });
   } catch (error) {
-    console.error('Notification outbox worker failed:', error.message);
+    console.error('Notification outbox worker failed:', error.name);
+    void sendOperationalAlert({ event: 'NOTIFICATION_OUTBOX_FAILED', summary: 'In-app notification outbox processing failed.', errorCode: error.name }).catch((alertError) => console.error('Operational alert delivery failed:', alertError.name));
   } finally {
     running = false;
   }
