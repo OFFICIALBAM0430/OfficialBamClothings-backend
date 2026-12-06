@@ -5,7 +5,9 @@ const { MFA_WINDOW_MS } = require('../services/admin-mfa.service');
 
 const requireRecentAdminMfa = async (req, res, next) => {
   try {
-    if (!req.user || !['FINANCE_ADMIN', 'SUPER_ADMIN'].includes(req.user.role)) {
+    if (!req.user) return res.status(401).json({ success: false, message: 'Authentication is required.' });
+    if (req.user.role === 'ADMIN') return next();
+    if (!['FINANCE_ADMIN', 'SUPER_ADMIN'].includes(req.user.role)) {
       return res.status(403).json({ success: false, message: 'Finance administrator access is required.' });
     }
     const session = await AuthSession.findOne({
