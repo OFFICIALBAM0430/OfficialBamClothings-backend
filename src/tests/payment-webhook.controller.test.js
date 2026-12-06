@@ -1,7 +1,8 @@
 'use strict';
 
 jest.mock('../services/paystack.service', () => ({
-  verifyWebhookSignature: jest.fn()
+  verifyWebhookSignature: jest.fn(),
+  verifyAndRecordPayment: jest.fn()
 }));
 
 jest.mock('../services/refund.service', () => ({
