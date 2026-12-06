@@ -6,6 +6,7 @@ const destinationController = require('../controllers/supplier-payout-destinatio
 const transferController = require('../controllers/supplier-transfer.controller');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
 const validate = require('../middleware/validate.middleware');
+const { requireRecentAdminMfa } = require('../middleware/require-admin-mfa.middleware');
 const {
   createRequestSchema,
   approvalSchema,
@@ -22,7 +23,7 @@ const {
 const { initiateSchema, finalizeSchema } = require('../validators/supplier-transfer.validator');
 
 const router = express.Router();
-router.use(authenticate, authorize('FINANCE_ADMIN', 'SUPER_ADMIN'));
+router.use(authenticate, authorize('FINANCE_ADMIN', 'SUPER_ADMIN'), requireRecentAdminMfa);
 
 router.get('/admin', (req, res, next) => {
   const { error, value } = listQuerySchema.validate(req.query, {
