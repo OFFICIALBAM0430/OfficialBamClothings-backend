@@ -43,7 +43,7 @@ const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, c
       where: { user_id: userId, idempotency_key: idempotencyKey.trim() },
       include: [{ model: OrderItem, as: 'items' }],
       transaction,
-      lock: transaction.LOCK.UPDATE
+      lock: { level: transaction.LOCK.UPDATE, of: Order }
     });
     if (existing) return { order: existing, alreadyCreated: true };
 
@@ -59,7 +59,7 @@ const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, c
         }]
       }],
       transaction,
-      lock: transaction.LOCK.UPDATE
+      lock: { level: transaction.LOCK.UPDATE, of: Cart }
     });
     if (!cart || !cart.items.length) throw fail(400, 'Your cart is empty.');
 
