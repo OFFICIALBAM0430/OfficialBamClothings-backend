@@ -22,7 +22,13 @@ const financialReconciliationRoutes = require('./routes/financial-reconciliation
 const supplierPayoutRoutes = require('./routes/supplier-payout.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const app = express();
-if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
+if (process.env.TRUST_PROXY) {
+  const trustProxy = process.env.TRUST_PROXY.trim();
+  const hopCount = Number(trustProxy);
+  app.set('trust proxy', Number.isInteger(hopCount) && hopCount >= 0
+    ? hopCount
+    : trustProxy.split(',').map((value) => value.trim()));
+}
 app.use(helmet());
 app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:3000',
