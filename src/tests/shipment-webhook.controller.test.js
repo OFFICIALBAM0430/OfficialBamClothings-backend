@@ -31,6 +31,7 @@ describe('AfterShip webhook controller', () => {
     process.env.WEBHOOK_INBOX_ENABLED = 'true';
     aftership.verifyWebhookSignature.mockReturnValue(true);
     inbox.enqueueWebhookEvent.mockResolvedValue({ id: 'evt-1', duplicate: false });
+    service.handleTrackingWebhook.mockResolvedValue({ processed: true });
   });
 
   afterAll(() => {
@@ -66,6 +67,43 @@ describe('AfterShip webhook controller', () => {
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
+  test('returns a clear success response when synchronous processing finds no shipment', async () => {
+    process.env.WEBHOOK_INBOX_ENABLED = 'false';
+    service.handleTrackingWebhook.mockResolvedValue({ ignored: true });
+    const body = Buffer.from(JSON.stringify({ event: 'tracking_update', msg: {} }));
+    const req = { body, get: jest.fn().mockReturnValue('valid-signature') };
+    const res = makeResponse();
+
+    await controller.webhook(req, res);
+
+    expect(service.handleTrackingWebhook).toHaveBeenCalledWith({ event: 'tracking_update', msg: {} });
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      message: 'Tracking event received; no matching shipment was found.',
+      data: { processed: false, ignored: true }
+    });
+  });
+
+  test('confirms synchronous processing when a shipment update is handled', async () => {
+    process.env.WEBHOOK_INBOX_ENABLED = 'false';
+    const body = Buffer.from(JSON.stringify({
+      event: 'tracking_update',
+      msg: { id: 'track-1', tracking_number: 'TRACK1', tag: 'InTransit' }
+    }));
+    const req = { body, get: jest.fn().mockReturnValue('valid-signature') };
+    const res = makeResponse();
+
+    await controller.webhook(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      message: 'Tracking update processed.',
+      data: { processed: true }
+    });
+  });
+
   test('asks AfterShip to retry if the event cannot be durably recorded', async () => {
     inbox.enqueueWebhookEvent.mockRejectedValue(new Error('database unavailable'));
     const body = Buffer.from(JSON.stringify({ event: 'tracking_update', msg: {} }));
@@ -88,5 +126,6 @@ describe('AfterShip webhook controller', () => {
 
     expect(res.status).toHaveBeenCalledWith(401);
     expect(inbox.enqueueWebhookEvent).not.toHaveBeenCalled();
+    expect(service.handleTrackingWebhook).not.toHaveBeenCalled();
   });
 });
