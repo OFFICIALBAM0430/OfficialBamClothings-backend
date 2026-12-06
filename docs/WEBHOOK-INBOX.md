@@ -8,7 +8,7 @@ Paystack and AfterShip webhooks are signature-verified against the exact raw req
 - Exact duplicate deliveries resolve to the same row.
 - Only allowlisted provider fields are persisted. Customer email, bank account details, recipient addresses and unrelated provider payload fields are excluded.
 - The API acknowledges a valid event after it is durably stored. Domain processing happens asynchronously.
-- Workers claim rows using database row locks and `SKIP LOCKED`, with a two-minute processing lease.
+- Workers claim rows using database row locks and `SKIP LOCKED`, with a five-minute processing lease with a per-claim UUID lock token so stale workers cannot overwrite a newer claim.
 - Failed events retry with exponential backoff, up to 12 attempts. Operational status records only the error class, not raw provider errors or payloads.
 - Existing domain services remain responsible for financial validation, ledger idempotency, state transitions and shipment checkpoint deduplication.
 
