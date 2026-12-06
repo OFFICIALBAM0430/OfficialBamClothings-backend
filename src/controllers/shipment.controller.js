@@ -33,6 +33,9 @@ const webhook = async (req, res) => {
   let event;
   try { event = JSON.parse(req.body.toString('utf8')); }
   catch { return res.status(400).json({ success: false, message: 'Invalid webhook payload.' }); }
+  if (!event || typeof event !== 'object' || Array.isArray(event) || typeof event.event !== 'string') {
+    return res.status(400).json({ success: false, message: 'Invalid webhook event structure.' });
+  }
   if (process.env.WEBHOOK_INBOX_ENABLED === 'true') {
     try {
       const result = await webhookInbox.enqueueWebhookEvent({ provider: 'AFTERSHIP', rawBody: req.body, event });
