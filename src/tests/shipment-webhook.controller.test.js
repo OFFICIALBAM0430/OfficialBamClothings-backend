@@ -38,6 +38,15 @@ describe('AfterShip webhook controller', () => {
     else process.env.WEBHOOK_INBOX_ENABLED = previous;
   });
 
+  test('rejects non-object AfterShip JSON before dispatch', async () => {
+    const body = Buffer.from('null');
+    const req = { body, get: jest.fn().mockReturnValue('valid-signature') };
+    const res = makeResponse();
+    await controller.webhook(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(inbox.enqueueWebhookEvent).not.toHaveBeenCalled();
+  });
+
   test('stores a signature-verified tracking event in the durable inbox', async () => {
     const event = {
       event: 'tracking_update',
