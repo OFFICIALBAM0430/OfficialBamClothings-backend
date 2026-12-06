@@ -18,9 +18,17 @@ const categorySchema = Joi.object({
   is_active: Joi.boolean().default(true)
 });
 
-const categoryUpdateSchema = categorySchema.fork(
-  ['name', 'slug', 'display_order', 'is_active'], (field) => field.optional().default(undefined)
-).min(1);
+// Keep update fields optional without inheriting create-time defaults. In particular,
+ // Joi's default(undefined) is invalid and throws during module initialization.
+const categoryUpdateSchema = Joi.object({
+  parent_id: Joi.number().integer().positive().allow(null),
+  name: Joi.string().trim().min(2).max(100),
+  slug: Joi.string().trim().lowercase().pattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120),
+  description: Joi.string().allow('', null),
+  image_url: Joi.string().uri({ scheme: ['http', 'https'] }).max(500).allow(null),
+  display_order: Joi.number().integer().min(0),
+  is_active: Joi.boolean()
+}).min(1);
 
 const productCreateSchema = Joi.object({
   category_id: Joi.number().integer().positive().required(),
