@@ -1,5 +1,7 @@
 'use strict';
 
+jest.mock('../config/database', () => ({ sequelize: { query: jest.fn().mockResolvedValue([{ event_key: 'TEST' }]) } }));
+
 jest.mock('../config/email', () => ({
   sendTransactionalEmail: jest.fn(),
   escapeHtml: (value = '') => String(value).replace(/[&<>"']/g, (character) => ({
