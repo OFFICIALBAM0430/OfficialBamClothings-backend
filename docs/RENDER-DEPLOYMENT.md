@@ -28,7 +28,15 @@ The current health endpoint is a basic HTTP liveness response. It does not indep
 
 ## 2. PostgreSQL connection
 
-First confirm whether production PostgreSQL is a Render Postgres instance or an external provider.
+This project is configured to use **Neon PostgreSQL** with the Render web service.
+
+In Neon, open **Connect** and select the production branch, database and role. Copy both connection strings:
+- **Pooled connection** (hostname contains `-pooler`): set this as Render's `DATABASE_URL` for normal API traffic.
+- **Direct connection** (hostname does not contain `-pooler`): use this as `MIGRATION_DATABASE_URL` only when running Sequelize migrations.
+
+Keep `sslmode=require` (and `channel_binding=require` when supplied by Neon). The application and Sequelize CLI enforce TLS certificate verification; do not disable `rejectUnauthorized` to work around connection errors.
+
+Neon recommends pooled connections for application traffic and direct connections for schema migrations. The pooled endpoint uses PgBouncer transaction pooling and is not the right endpoint for migration tooling.
 
 If using Render Postgres:
 - Place the web service and database in the same Render region.
@@ -41,7 +49,40 @@ If using a non-Render database, follow that provider's TLS and network access re
 
 The application uses a Sequelize pool with a maximum of 10 connections per process. Account for every web instance, worker and administrative connection when selecting the database connection limit. Do not increase instance count without reviewing total PostgreSQL connection usage.
 
-## 3. Render environment variables
+## 3. Run database migrations safely
+
+Do **not** add `npm run migrate` to the Render build or start command.
+
+Render Free web services do not provide dashboard/SSH shell access or one-off jobs, and Render's pre-deploy command is not available on the Free plan. Run migrations from a trusted operator workstation using the Neon **direct** connection string instead.
+
+The repository provides:
+- `npm run migrate:status` — inspect applied/pending migrations.
+- `npm run migrate` — apply pending migrations.
+
+Before applying migrations:
+1. Confirm the target Neon project, production branch, database and role.
+2. Confirm a current backup/restore point and recovery procedure.
+3. Set `MIGRATION_DATABASE_URL` in the local shell to Neon's direct (non-pooled) URL; do not paste it into chat or commit it.
+4. Run `npm run migrate:status` and review the pending migration list.
+5. Apply only after explicit production approval with `npm run migrate`.
+6. Verify the migration status again and run application smoke tests.
+
+Example for Linux/macOS shell (paste the real URL only into your private terminal):
+
+```bash
+export MIGRATION_DATABASE_URL='postgresql://...direct-neon-host.../database?sslmode=require'
+npm run migrate:status
+# Only after backup and approval:
+npm run migrate
+npm run migrate:status
+unset MIGRATION_DATABASE_URL
+```
+
+For PowerShell, set it for the current session with `$env:MIGRATION_DATABASE_URL = '...'`, run the same npm commands, then clear it with `Remove-Item Env:MIGRATION_DATABASE_URL`.
+
+The production Sequelize CLI config intentionally requires `MIGRATION_DATABASE_URL`, so migrations cannot accidentally run against the application's pooled `DATABASE_URL`.
+
+## 4. Render environment variables
 
 Add values through **Render Dashboard → Web Service → Environment**. Use Render's secret environment-variable controls; do not put secret values in GitHub, `render.yaml`, screenshots, logs or chat.
 
@@ -53,7 +94,7 @@ Set the non-secret deployment values:
 - `PAYSTACK_SUPPORTED_CURRENCIES=NGN` unless the merchant's Paystack account and end-to-end tests explicitly support additional currencies.
 
 Set required secrets using unique, strong values:
-- `DATABASE_URL`
+- `DATABASE_URL` (Neon pooled connection URL)
 - `JWT_ACCESS_SECRET`
 - `JWT_REFRESH_SECRET` (different from access secret)
 - `RATE_LIMIT_KEY_SECRET`
@@ -70,7 +111,7 @@ Add the audit archive URL/HMAC secret and operational alert recipient only after
 
 Generate a 32-byte finance MFA encryption key locally with `openssl rand -hex 32`. Never paste the generated value into a repository file or support ticket.
 
-## 4. Keep these feature flags disabled initially
+## 5. Keep these feature flags disabled initially
 
 Do not enable any of these until the corresponding migrations, external services and controlled test plan have been completed:
 
@@ -86,7 +127,7 @@ PAYSTACK_SUPPLIER_TRANSFERS_ENABLED=false
 
 In particular, keep supplier transfers disabled. Do not use a Render deploy hook or automatic pre-deploy command to run production migrations at this stage.
 
-## 5. Database backup and recovery
+## 6. Database backup and recovery
 
 Render's current documentation states:
 - Point-in-time recovery is available for paid Render Postgres plans, not Free databases.
@@ -104,7 +145,7 @@ Before the first production migration:
 
 Do not test restore by overwriting the live database.
 
-## 6. Deployment and smoke-test sequence
+## 7. Deployment and smoke-test sequence
 
 1. Confirm the GitHub Actions run for the exact commit is green.
 2. Confirm Render is deploying the intended commit and branch.
@@ -121,7 +162,7 @@ Do not test restore by overwriting the live database.
 
 Do not enable optional workers or supplier transfers merely because the web service deploy succeeds.
 
-## 7. External production gates
+## 8. External production gates
 
 - Provision an independently administered WORM/retention-locked audit receiver; test HMAC verification, durable acknowledgement, idempotency and retrieval.
 - Verify Brevo sender/domain and send a controlled test email before enabling operational alerts or email outbox delivery.
@@ -130,12 +171,15 @@ Do not enable optional workers or supplier transfers merely because the web serv
 - Complete independent penetration testing and a production access review.
 - Keep supplier bank transfers disabled until approval, reconciliation and live provider tests are signed off.
 
-## 8. Render references
+## 9. Render and Neon references
 
 - [Render Web Services](https://render.com/docs/web-services)
 - [Render Node/Express quickstart](https://render.com/docs/deploy-node-express-app)
 - [Render environment variables and secrets](https://render.com/docs/configure-environment-variables)
 - [Render health checks](https://render.com/docs/health-checks)
+- [Neon connection guide](https://neon.com/docs/get-started/connect-neon)
+- [Neon connection pooling](https://neon.com/docs/connect/connection-pooling)
+- [Render free plan limitations](https://render.com/docs/free)
 - [Render Postgres connections](https://render.com/docs/postgresql-creating-connecting)
 - [Render Postgres backups and recovery](https://render.com/docs/postgresql-backups)
 - [Render private networking](https://render.com/docs/private-network)
