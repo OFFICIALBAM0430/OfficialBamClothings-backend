@@ -10,7 +10,7 @@ const startMerchantReleaseJob = () => {
     try {
       await releaseEligibleEscrows();
     } catch (error) {
-      console.error('Merchant release job failed:', error.message);
+      console.error('Merchant release job failed:', error.name || 'MerchantReleaseError');
     }
   };
   timer = setInterval(run, 5 * 60 * 1000);
