@@ -26,3 +26,8 @@ Run `20261207120000-create-financial-audit-outbox.js` only after the application
 ## Admin health endpoint
 
 Administrators can inspect queue health at `GET /api/v1/financial-reconciliation/admin/audit-outbox`. The endpoint returns counts by status, the oldest pending event and its age, plus a limited list of recent failed events. It intentionally excludes metadata, IP addresses, user agents, bank information and provider payloads.
+
+
+## Database-level immutability
+
+Migration `20261207180000-enforce-financial-audit-log-immutability.js` installs a PostgreSQL trigger that rejects UPDATE, DELETE and TRUNCATE statements against `financial_audit_logs`. This protects audit history from ordinary application SQL paths in addition to the Sequelize model hooks. Database superusers and owners can still alter triggers or the underlying schema; this is not a substitute for exporting audit records to a separately controlled append-only system.
