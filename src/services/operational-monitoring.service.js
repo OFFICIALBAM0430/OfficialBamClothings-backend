@@ -1,14 +1,16 @@
 'use strict';
 
+const { sequelize } = require('../config/database');
 const { sendOperationalAlert } = require('./operational-alert.service');
 const { getWebhookInboxHealth } = require('./webhook-inbox.service');
 const { getFinancialAuditOutboxHealth } = require('./financial-audit-outbox.service');
 const { getNotificationOutboxHealth } = require('./notification-outbox.service');
 const { getEmailNotificationOutboxHealth } = require('./email-notification-outbox.service');
+const { getOperationalExceptions } = require('./financial-reconciliation.service');
 
 const STALE_AFTER_SECONDS = 5 * 60;
 
-const inspectQueue = async ({ name, health, pendingCount, failedCount, pendingAge }) => {
+const inspectQueue = async ({ name, pendingCount, failedCount, pendingAge }) => {
   if (Number(failedCount) > 0) {
     await sendOperationalAlert({
       event: `${name}_EVENTS_FAILED`,
@@ -30,12 +32,24 @@ const sumWebhookCounts = (counts, status) => Object.values(counts || {})
 
 const runOperationalMonitoring = async () => {
   if (process.env.OPERATIONAL_ALERTS_ENABLED !== 'true') return { skipped: true };
+
+  try {
+    await sequelize.authenticate();
+  } catch (error) {
+    await sendOperationalAlert({
+      event: 'DATABASE_UNAVAILABLE',
+      summary: 'The application could not authenticate to PostgreSQL. Queue and financial exception checks were skipped.',
+      errorCode: error && error.name ? error.name : 'DATABASE_CONNECTION_ERROR'
+    }).catch((alertError) => console.error('Database outage alert delivery failed:', alertError.name));
+    return { checks: 1, failures: 1, database_available: false };
+  }
+
   const checks = [];
   if (process.env.WEBHOOK_INBOX_ENABLED === 'true') {
     checks.push((async () => {
       const health = await getWebhookInboxHealth();
       await inspectQueue({
-        name: 'WEBHOOK_INBOX', health,
+        name: 'WEBHOOK_INBOX',
         pendingCount: sumWebhookCounts(health.counts, 'PENDING') + sumWebhookCounts(health.counts, 'PROCESSING'),
         failedCount: sumWebhookCounts(health.counts, 'FAILED'),
         pendingAge: health.oldest_pending ? health.oldest_pending.age_seconds : 0
@@ -60,16 +74,39 @@ const runOperationalMonitoring = async () => {
       await inspectQueue({ name: 'EMAIL_NOTIFICATION_OUTBOX', pendingCount: health.counts.PENDING, failedCount: health.counts.FAILED, pendingAge: health.oldest_pending_age_seconds });
     })());
   }
+
+  // Finance exception snapshots expose only counts and event categories to alerts;
+  // record identifiers, customer information and bank details are never emailed.
+  checks.push((async () => {
+    const snapshot = await getOperationalExceptions();
+    const { counts } = snapshot;
+    if (counts.payments > 0) await sendOperationalAlert({
+      event: 'PAYMENT_RECONCILIATION_REQUIRED',
+      summary: `${counts.payments} payment(s) require manual reconciliation.`,
+      errorCode: 'PAYMENT_OUTCOME_UNCERTAIN'
+    });
+    if (counts.refunds > 0) await sendOperationalAlert({
+      event: 'REFUND_RECONCILIATION_REQUIRED',
+      summary: `${counts.refunds} refund(s) require manual reconciliation.`,
+      errorCode: 'REFUND_OUTCOME_UNCERTAIN'
+    });
+    if (counts.supplier_payouts > 0) await sendOperationalAlert({
+      event: 'SUPPLIER_TRANSFER_RECONCILIATION_REQUIRED',
+      summary: `${counts.supplier_payouts} supplier payout(s) require manual reconciliation.`,
+      errorCode: 'SUPPLIER_TRANSFER_OUTCOME_UNCERTAIN'
+    });
+  })());
+
   const settled = await Promise.allSettled(checks);
   const failures = settled.filter((item) => item.status === 'rejected');
   for (const failure of failures) {
     await sendOperationalAlert({
       event: 'OPERATIONAL_MONITORING_CHECK_FAILED',
-      summary: 'A backend queue health check could not complete.',
+      summary: 'A backend queue or financial exception health check could not complete.',
       errorCode: failure.reason && failure.reason.name ? failure.reason.name : 'MONITORING_CHECK_ERROR'
     }).catch((error) => console.error('Operational monitoring alert failed:', error.name));
   }
-  return { checks: settled.length, failures: failures.length };
+  return { checks: settled.length + 1, failures: failures.length, database_available: true };
 };
 
 module.exports = { runOperationalMonitoring, inspectQueue, sumWebhookCounts };
