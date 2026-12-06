@@ -8,7 +8,9 @@
     "dev": "nodemon src/server.js",
     "test": "jest --runInBand",
     "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage"
+    "test:coverage": "jest --coverage",
+    "migrate": "sequelize-cli db:migrate --env production",
+    "migrate:status": "sequelize-cli db:migrate:status --env production"
   },
   "engines": {
     "node": ">=20"
