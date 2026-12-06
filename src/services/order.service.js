@@ -308,4 +308,48 @@ const getCustomerOrder = async ({ userId, orderId }) => {
   return order;
 };
 
-module.exports = { createOrder, listCustomerOrders, getCustomerOrder };
+
+const listAdminOrders = async ({ page = 1, limit = 20, status, paymentStatus }) => {
+  const safePage = Math.min(100000, Math.max(1, Number.parseInt(page, 10) || 1));
+  const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20));
+  const where = {};
+  if (status) where.order_status = status;
+  if (paymentStatus) where.payment_status = paymentStatus;
+  const result = await Order.findAndCountAll({
+    where,
+    attributes: [
+      'id', 'user_id', 'order_number', 'shipping_address', 'currency_code',
+      'subtotal_minor', 'shipping_minor', 'discount_minor', 'total_minor',
+      'order_status', 'payment_status', 'fulfilment_status',
+      'reservation_expires_at', 'delivered_at', 'createdAt', 'updatedAt'
+    ],
+    include: customerOrderIncludes,
+    distinct: true,
+    order: [['createdAt', 'DESC'], ['id', 'DESC']],
+    limit: safeLimit,
+    offset: (safePage - 1) * safeLimit
+  });
+  return {
+    orders: result.rows,
+    pagination: { page: safePage, limit: safeLimit, total: result.count, total_pages: Math.ceil(result.count / safeLimit) }
+  };
+};
+
+const getAdminOrder = async ({ orderId }) => {
+  if (typeof orderId !== 'string' || !/^\\d+$/.test(orderId) || /^0+$/.test(orderId)) {
+    throw fail(400, 'A valid order ID is required.');
+  }
+  const order = await Order.findByPk(orderId, {
+    attributes: [
+      'id', 'user_id', 'order_number', 'shipping_address', 'billing_address',
+      'currency_code', 'subtotal_minor', 'shipping_minor', 'discount_minor',
+      'total_minor', 'order_status', 'payment_status', 'fulfilment_status',
+      'reservation_expires_at', 'delivered_at', 'createdAt', 'updatedAt'
+    ],
+    include: customerOrderIncludes
+  });
+  if (!order) throw fail(404, 'Order not found.');
+  return order;
+};
+
+module.exports = { createOrder, listCustomerOrders, getCustomerOrder, listAdminOrders, getAdminOrder };
