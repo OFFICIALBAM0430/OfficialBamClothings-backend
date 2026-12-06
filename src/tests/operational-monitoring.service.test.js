@@ -96,7 +96,7 @@ describe('operational queue monitoring', () => {
     process.env.EMAIL_NOTIFICATION_OUTBOX_ENABLED = 'false';
     process.env.FINANCIAL_AUDIT_EXPORT_ENABLED = 'false';
     const result = await runOperationalMonitoring();
-    expect(result).toEqual({ checks: 2, failures: 1, database_available: true });
+    expect(result).toEqual({ checks: 3, failures: 1, database_available: true });
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({
       event: 'OPERATIONAL_MONITORING_CHECK_FAILED',
       errorCode: 'Error'
