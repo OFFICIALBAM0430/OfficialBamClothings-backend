@@ -26,10 +26,10 @@ const sendOperationalAlert = async ({ event, summary, errorCode } = {}) => {
        SET lease_token = EXCLUDED.lease_token,
            locked_until = EXCLUDED.locked_until,
            updated_at = NOW()
-     WHERE operational_alert_states.locked_until IS NULL
-        OR operational_alert_states.locked_until < NOW()
-        AND (operational_alert_states.last_sent_at IS NULL
-             OR operational_alert_states.last_sent_at <= NOW() - INTERVAL '15 minutes')
+     WHERE (operational_alert_states.locked_until IS NULL
+          OR operational_alert_states.locked_until < NOW())
+       AND (operational_alert_states.last_sent_at IS NULL
+            OR operational_alert_states.last_sent_at <= NOW() - INTERVAL '15 minutes')
      RETURNING event_key`,
     { replacements: { eventKey: safeEvent, leaseToken }, type: QueryTypes.SELECT }
   );
