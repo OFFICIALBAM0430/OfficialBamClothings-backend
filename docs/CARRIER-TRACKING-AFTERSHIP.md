@@ -33,7 +33,7 @@ Configure the AfterShip webhook URL as:
 
 `https://YOUR_API_HOST/api/v1/webhooks/aftership`
 
-Select tracking update events. The endpoint verifies the `aftership-hmac-sha256` signature against the exact raw request body using `AFTERSHIP_WEBHOOK_SECRET`. Duplicate checkpoint hashes are ignored.
+Select shipment status updates. If your AfterShip account offers Pending time updates, you may enable them as well; the backend routes `tracking_pending_time` to the operational-alert service (it does not change the customer-facing shipment status). Estimated-delivery-date events are not currently required. The endpoint verifies the `aftership-hmac-sha256` signature against the exact raw request body using `AFTERSHIP_WEBHOOK_SECRET`. Duplicate checkpoint hashes are ignored. Pending-time events generate a rate-limited operational alert when `OPERATIONAL_ALERTS_ENABLED=true`; they do not create a customer notification or modify shipment status. Keep this feature flag disabled until the operational-alert recipient and email provider are configured and tested.
 
 ## Delivery and return policy
 For orders with multiple shipments, the order is considered delivered only when every shipment has a `Delivered` carrier status. The two-day (48-hour) return window starts from the latest confirmed shipment delivery timestamp. Label creation, information received, transit, out-for-delivery, exception, or failed statuses never start the return window.
