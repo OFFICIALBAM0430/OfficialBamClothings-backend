@@ -17,7 +17,8 @@ const requireRecentAdminMfa = async (req, res, next) => {
     const verifiedAt = session?.admin_mfa_verified_at
       ? new Date(session.admin_mfa_verified_at).getTime()
       : 0;
-    if (!session || Date.now() - verifiedAt > MFA_WINDOW_MS || verifiedAt > Date.now()) {
+    if (!session || new Date(session.expires_at).getTime() <= Date.now() ||
+        Date.now() - verifiedAt > MFA_WINDOW_MS || verifiedAt > Date.now()) {
       return res.status(403).json({
         success: false,
         code: 'ADMIN_MFA_REQUIRED',
