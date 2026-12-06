@@ -14,6 +14,7 @@ router.get('/admin/audit-outbox', ...adminOnly, controller.auditOutbox);
 router.get('/admin/notification-outbox', ...adminOnly, controller.notificationOutbox);
 router.get('/admin/email-notification-outbox', ...adminOnly, controller.emailNotificationOutbox);
 router.get('/admin/webhook-inbox', ...adminOnly, controller.webhookInbox);
+router.get('/admin/financial-audit-export', ...adminOnly, controller.auditExport);
 router.get('/admin/summary', ...adminOnly, controller.summary);
 router.get('/admin/ledger-transactions', ...adminOnly, controller.transactions);
 router.get('/admin/exceptions', ...adminOnly, controller.exceptions);
