@@ -56,14 +56,12 @@ const postJournal = async ({ referenceType, referenceId, description, currencyCo
     isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE,
     ...(options.transaction ? { transaction: options.transaction } : {})
   }, async (transaction) => {
+    // Lock only the journal row. Joining entries/accounts in this locking
+    // query makes Sequelize generate a PostgreSQL subquery whose aliases are
+    // not visible to its outer scope. Ledger entries are immutable once posted,
+    // so they can be loaded separately after the journal row is locked.
     const existing = await LedgerTransaction.findOne({
       where: { reference_type: referenceType, reference_id: String(referenceId) },
-      include: [{
-        model: LedgerEntry,
-        as: 'entries',
-        required: true,
-        include: [{ model: LedgerAccount, as: 'account', required: true, attributes: ['account_code'] }]
-      }],
       transaction,
       lock: transaction.LOCK.UPDATE
     });
@@ -71,10 +69,20 @@ const postJournal = async ({ referenceType, referenceId, description, currencyCo
       if (existing.currency_code !== currencyCode || existing.status !== 'POSTED') {
         throw fail(409, 'Journal reference already exists with a different currency or invalid status.');
       }
+      const existingEntries = await LedgerEntry.findAll({
+        where: { transaction_id: existing.id },
+        include: [{
+          model: LedgerAccount,
+          as: 'account',
+          required: true,
+          attributes: ['account_code']
+        }],
+        transaction
+      });
       const expectedFingerprint = normalized
         .map((entry) => `${entry.accountCode}:${entry.entryType}:${entry.amountMinor}`)
         .sort();
-      const actualFingerprint = (existing.entries || [])
+      const actualFingerprint = existingEntries
         .map((entry) => `${entry.account && entry.account.account_code}:${entry.entry_type}:${Number(entry.amount_minor)}`)
         .sort();
       if (expectedFingerprint.length !== actualFingerprint.length ||
