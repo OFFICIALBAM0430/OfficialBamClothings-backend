@@ -1,7 +1,7 @@
 'use strict';
 
 jest.mock('../models', () => ({
-  Payment: {},
+  Payment: { findAll: jest.fn() },
   Refund: { findAll: jest.fn() },
   MerchantRelease: {},
   LedgerAccount: {},
@@ -10,7 +10,7 @@ jest.mock('../models', () => ({
   SupplierPayout: { findAll: jest.fn() }
 }));
 
-const { Refund, SupplierPayout } = require('../models');
+const { Payment, Refund, SupplierPayout } = require('../models');
 const { getOperationalExceptions } = require('../services/financial-reconciliation.service');
 
 describe('financial operational exceptions', () => {
@@ -18,6 +18,7 @@ describe('financial operational exceptions', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    Payment.findAll.mockResolvedValue([]);
     Refund.findAll.mockResolvedValue([
       {
         id: 1, order_id: 101, amount_minor: '25000', currency_code: 'NGN',
@@ -42,6 +43,7 @@ describe('financial operational exceptions', () => {
   test('returns bounded redacted refund and supplier payout exceptions with severity counts', async () => {
     const result = await getOperationalExceptions({ now });
 
+    expect(Payment.findAll).toHaveBeenCalledWith(expect.objectContaining({ limit: 100 }));
     expect(Refund.findAll).toHaveBeenCalledWith(expect.objectContaining({
       limit: 100,
       attributes: ['id', 'order_id', 'amount_minor', 'currency_code', 'status', 'provider_status', 'updated_at']
@@ -51,7 +53,7 @@ describe('financial operational exceptions', () => {
       attributes: ['id', 'order_id', 'supplier_id', 'amount_minor', 'currency_code', 'status', 'transfer_status', 'updated_at']
     }));
     expect(result.counts).toEqual({
-      total: 3, refunds: 2, supplier_payouts: 1,
+      total: 3, payments: 0, refunds: 2, supplier_payouts: 1,
       critical: 1, high: 1, medium: 1
     });
     expect(result.exceptions[0]).toMatchObject({
@@ -67,6 +69,7 @@ describe('financial operational exceptions', () => {
   });
 
   test('returns an empty queue when no unresolved exceptions exist', async () => {
+    Payment.findAll.mockResolvedValue([]);
     Refund.findAll.mockResolvedValue([]);
     SupplierPayout.findAll.mockResolvedValue([]);
 
