@@ -1,6 +1,6 @@
 # Outbox deployment checklist
 
-This checklist covers the financial audit, in-app notification, and Brevo email notification outboxes. The migrations have been committed but must be applied to the target PostgreSQL database before any outbox worker is enabled.
+This checklist covers the financial audit, in-app notification, Brevo email notification, durable webhook inbox, shared rate-limit counters, and append-only financial audit protections. The migrations have been committed but must be applied to the target PostgreSQL database before any outbox worker is enabled.
 
 ## Before migration
 
@@ -11,6 +11,7 @@ This checklist covers the financial audit, in-app notification, and Brevo email 
   `FINANCIAL_AUDIT_OUTBOX_ENABLED=false`
   `NOTIFICATION_OUTBOX_ENABLED=false`
   `EMAIL_NOTIFICATION_OUTBOX_ENABLED=false`
+  `WEBHOOK_INBOX_ENABLED=false`
 
 ## Migration dependencies and order
 
@@ -22,6 +23,9 @@ Run the normal Sequelize migration command so pending migrations are applied in 
 4. `20261207130000-create-notification-outbox.js` creates `notification_outbox`.
 5. `20261207140000-create-email-notification-outbox.js` creates `email_notification_outbox`.
 6. `20261207150000-create-notification-preferences.js` creates `notification_preferences`.
+7. `20261207160000-create-webhook-events.js` creates the durable Paystack/AfterShip webhook inbox.
+8. `20261207170000-create-api-rate-limit-counters.js` creates shared, HMAC-keyed production rate-limit counters.
+9. `20261207180000-enforce-financial-audit-log-immutability.js` adds a PostgreSQL trigger preventing UPDATE, DELETE and TRUNCATE of financial audit records.
 
 The repository also contains earlier identity, catalogue, inventory, checkout, shipping, refund, supplier payout, and Google sign-in migrations. Do not skip or manually reorder pending migrations. Sequelize will skip migrations already recorded in `SequelizeMeta`.
 
@@ -41,12 +45,16 @@ Verify the following tables and columns exist in the intended database:
 - `notification_outbox`
 - `email_notification_outbox`
 - `notification_preferences` with the unique `user_id` and `email_shipping_updates` preference
+- `webhook_events` with unique `(provider, event_key)` and status/retry/lease indexes
+- `api_rate_limit_counters` with hashed primary keys and reset-time index
+- `financial_audit_logs` append-only trigger and trigger function
 
 Verify all three outbox tables have their status/retry indexes and the preference table has its unique user constraint. Confirm the API can authenticate to the database and that the admin health endpoints return zero or expected counts:
 
 - `GET /api/v1/financial-reconciliation/admin/audit-outbox`
 - `GET /api/v1/financial-reconciliation/admin/notification-outbox`
 - `GET /api/v1/financial-reconciliation/admin/email-notification-outbox`
+- `GET /api/v1/financial-reconciliation/admin/webhook-inbox`
 
 ## Enable workers
 
@@ -56,9 +64,10 @@ Only after schema verification, set:
 FINANCIAL_AUDIT_OUTBOX_ENABLED=true
 NOTIFICATION_OUTBOX_ENABLED=true
 EMAIL_NOTIFICATION_OUTBOX_ENABLED=true
+WEBHOOK_INBOX_ENABLED=true
 ```
 
-Restart the API and monitor all three admin health endpoints. Investigate any events that reach `FAILED`; do not delete failed events to hide delivery problems.
+Restart the API and monitor all four admin health endpoints and confirm webhook events are being processed; configure `RATE_LIMIT_KEY_SECRET` and the hosting-specific `TRUST_PROXY` value before production traffic. Investigate any events that reach `FAILED`; do not delete failed events to hide delivery problems.
 
 ## Rollback
 
