@@ -81,9 +81,24 @@ const addItem = async (userId, { variant_id, quantity }) => {
       lock: transaction.LOCK.UPDATE
     });
     if (!variant) throw httpError(404, 'Active product variant not found.');
-    const cart = await getOrCreateCart(userId, transaction);
-    const existingItems = await CartItem.findAll({ where: { cart_id: cart.id }, include: [{ model: ProductVariant, as: 'variant' }], transaction, lock: transaction.LOCK.UPDATE });
-    const existingCurrencies = [...new Set(existingItems.map((item) => item.variant.currency_code))];
+    const cartRecord = await getOrCreateCart(userId, transaction);
+    // Lock the cart and its item rows separately. Locking CartItem with a
+    // LEFT JOIN to ProductVariant makes PostgreSQL reject FOR UPDATE.
+    const cart = await Cart.findByPk(cartRecord.id, { transaction, lock: transaction.LOCK.UPDATE });
+    const existingItems = await CartItem.findAll({
+      where: { cart_id: cart.id },
+      attributes: ['id', 'variant_id', 'quantity'],
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+    const existingVariants = existingItems.length
+      ? await ProductVariant.findAll({
+          where: { id: existingItems.map((item) => item.variant_id) },
+          attributes: ['id', 'currency_code'],
+          transaction
+        })
+      : [];
+    const existingCurrencies = [...new Set(existingVariants.map((item) => item.currency_code))];
     if (existingCurrencies.length && !existingCurrencies.includes(variant.currency_code)) {
       throw httpError(409, 'A cart can contain items in one currency only. Remove items in another currency first.');
     }
