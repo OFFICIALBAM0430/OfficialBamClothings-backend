@@ -18,7 +18,7 @@ const limiter = createRateLimiter({
 const codeSchema = validate(Joi.object({ code: Joi.string().pattern(/^\d{6}$/).required() }));
 
 router.get('/status', ...financeOnly, controller.status);
-router.post('/enroll', ...financeOnly, limiter, controller.begin);
+router.post('/enroll', ...financeOnly, limiter, validate(Joi.object({ current_password: Joi.string().min(1).max(128).required() })), controller.begin);
 router.post('/confirm-enrollment', ...financeOnly, limiter, codeSchema, controller.confirm);
 router.post('/challenge', ...financeOnly, limiter, codeSchema, controller.challenge);
 
