@@ -336,7 +336,7 @@ const listAdminOrders = async ({ page = 1, limit = 20, status, paymentStatus }) 
 };
 
 const getAdminOrder = async ({ orderId }) => {
-  if (typeof orderId !== 'string' || !/^\\d+$/.test(orderId) || /^0+$/.test(orderId)) {
+  if (typeof orderId !== 'string' || !/^\d+$/.test(orderId) || /^0+$/.test(orderId)) {
     throw fail(400, 'A valid order ID is required.');
   }
   const order = await Order.findByPk(orderId, {
