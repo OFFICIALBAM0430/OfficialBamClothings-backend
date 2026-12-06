@@ -3,9 +3,10 @@
 const express = require('express');
 const controller = require('../controllers/financial-reconciliation.controller');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
+const { requireRecentAdminMfa } = require('../middleware/require-admin-mfa.middleware');
 
 const router = express.Router();
-const adminOnly = [authenticate, authorize('ADMIN', 'FINANCE_ADMIN', 'SUPER_ADMIN')];
+const adminOnly = [authenticate, authorize('ADMIN', 'FINANCE_ADMIN', 'SUPER_ADMIN'), requireRecentAdminMfa];
 
 router.get('/admin/dashboard', ...adminOnly, controller.dashboard);
 router.get('/admin/audit-logs', ...adminOnly, controller.auditLogs);
