@@ -61,3 +61,8 @@ The payout transfer is a separate explicit admin action. The payout approver can
 Transfer references are unique and persisted before contacting Paystack. If the provider outcome is ambiguous, the payout remains reserved and the same reference must be reconciled. Do not create a new transfer reference or blindly retry an uncertain transfer.
 
 New customer refund requests are blocked while a supplier transfer is initiating, unknown, pending, OTP-required or paid. Approved but unsent payouts can still be cancelled during refund finalization.
+
+
+## Access control
+
+Supplier payout administration routes require `FINANCE_ADMIN` or `SUPER_ADMIN`. General `ADMIN` accounts do not have access to supplier bank destinations or payout actions. Staff provisioning is controlled separately; see `docs/FINANCE-ADMIN-ROLE.md`.
