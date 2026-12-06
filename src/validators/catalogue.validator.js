@@ -90,6 +90,13 @@ const imageSchema = Joi.object({
   is_primary: Joi.boolean().default(false)
 });
 
+const imageUploadSchema = Joi.object({
+  variant_id: Joi.number().integer().positive().allow(null, ''),
+  alt_text: Joi.string().max(255).allow('', null),
+  display_order: Joi.number().integer().min(0).default(0),
+  is_primary: Joi.boolean().default(false)
+});
+
 const listQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(20),
@@ -109,5 +116,6 @@ module.exports = {
   variantSchema,
   variantUpdateSchema,
   imageSchema,
+  imageUploadSchema,
   listQuerySchema
 };
