@@ -7,6 +7,7 @@ const { sendTransactionalEmail, escapeHtml } = require('../config/email');
 
 const FALLBACK_COOLDOWN_MS = 15 * 60 * 1000;
 const fallbackSentAt = new Map();
+const fallbackInFlight = new Set();
 
 const buildPayload = ({ event, summary, errorCode }) => {
   const safeEvent = String(event || 'BACKEND_OPERATIONAL_ALERT').replace(/[^A-Z0-9_.-]/gi, '').slice(0, 80) || 'BACKEND_OPERATIONAL_ALERT';
@@ -32,15 +33,21 @@ const sendFallbackAlert = async (payload, recipient) => {
   if (Date.now() - lastSent < FALLBACK_COOLDOWN_MS) {
     return { skipped: true, reason: 'fallback_cooldown' };
   }
-  await sendTransactionalEmail({
-    to: recipient,
-    subject: payload.subject,
-    textContent: payload.textContent,
-    htmlContent: payload.htmlContent,
-    tags: ['operational-alert', 'database-fallback', payload.safeEvent.toLowerCase()]
-  });
-  fallbackSentAt.set(payload.safeEvent, Date.now());
-  return { sent: true, fallback: true };
+  if (fallbackInFlight.has(payload.safeEvent)) return { skipped: true, reason: 'fallback_in_progress' };
+  fallbackInFlight.add(payload.safeEvent);
+  try {
+    await sendTransactionalEmail({
+      to: recipient,
+      subject: payload.subject,
+      textContent: payload.textContent,
+      htmlContent: payload.htmlContent,
+      tags: ['operational-alert', 'database-fallback', payload.safeEvent.toLowerCase()]
+    });
+    fallbackSentAt.set(payload.safeEvent, Date.now());
+    return { sent: true, fallback: true };
+  } finally {
+    fallbackInFlight.delete(payload.safeEvent);
+  }
 };
 
 const sendOperationalAlert = async ({ event, summary, errorCode } = {}) => {
