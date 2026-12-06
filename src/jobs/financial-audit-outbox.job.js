@@ -1,5 +1,7 @@
 'use strict';
 
+const { sendOperationalAlert } = require('../services/operational-alert.service');
+
 const { deliverFinancialAuditOutbox } = require('../services/financial-audit-outbox.service');
 
 let interval = null;
@@ -11,7 +13,8 @@ const runFinancialAuditOutbox = async () => {
   try {
     await deliverFinancialAuditOutbox({ limit: 50 });
   } catch (error) {
-    console.error('Financial audit outbox worker failed:', error.message);
+    console.error('Financial audit outbox worker failed:', error.name);
+    void sendOperationalAlert({ event: 'FINANCIAL_AUDIT_OUTBOX_FAILED', summary: 'Financial audit outbox processing failed.', errorCode: error.name }).catch((alertError) => console.error('Operational alert delivery failed:', alertError.name));
   } finally {
     running = false;
   }
