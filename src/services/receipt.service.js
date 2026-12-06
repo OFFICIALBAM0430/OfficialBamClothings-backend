@@ -1,18 +1,62 @@
 'use strict';
 
-const PDFDocument = require('pdfkit');
 const { Order, OrderItem, Payment, User } = require('../models');
 
 const BUSINESS = {
   name: 'OfficialBamClothings Limited',
   cac: 'RC: 7008924',
-  address: '3, Abiodun Shobayo Street, Kogi-Ejigun, Aiyetoro, Ogun State, Nigeria'
+  address: '3, Abiodun Shobayo Street, Kogi-Ejigun, Ayetoro, Ogun State, Nigeria'
 };
 
 const money = (minor, currency) => {
   const amount = Number(minor);
   if (!Number.isSafeInteger(amount) || amount < 0) throw new Error('Invalid order amount.');
-  return new Intl.NumberFormat('en-NG', { style: 'currency', currency, minimumFractionDigits: 2 }).format(amount / 100);
+  return `${currency} ${(amount / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+
+const pdfEscape = (value) => String(value ?? '')
+  .normalize('NFKD')
+  .replace(/[^\\x20-\\x7E]/g, '')
+  .replace(/\\\\/g, '\\\\\\')
+  .replace(/\\(/g, '\\\\(')
+  .replace(/\\)/g, '\\\\)')
+  .slice(0, 110);
+
+const buildPdf = (lines) => {
+  const pageLines = [];
+  for (let i = 0; i < lines.length; i += 48) pageLines.push(lines.slice(i, i + 48));
+  if (!pageLines.length) pageLines.push([]);
+  const objects = [];
+  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+  const pageRefs = [];
+  pageLines.forEach((rows, index) => {
+    const pageId = 4 + index * 2;
+    const contentId = pageId + 1;
+    pageRefs.push(`${pageId} 0 R`);
+    const commands = ['BT'];
+    rows.forEach((line, row) => {
+      const fontSize = row === 0 ? 16 : 9;
+      const y = 790 - row * 15;
+      commands.push(`/F1 ${fontSize} Tf 50 ${y} Td (${pdfEscape(line)}) Tj`);
+    });
+    commands.push('ET');
+    const stream = commands.join('\n');
+    objects[contentId] = `<< /Length ${Buffer.byteLength(stream, 'ascii')} >>\nstream\n${stream}\nendstream`;
+    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`;
+  });
+  objects[2] = `<< /Type /Pages /Kids [${pageRefs.join(' ')}] /Count ${pageRefs.length} >>`;
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let id = 1; id < objects.length; id++) {
+    offsets[id] = Buffer.byteLength(pdf, 'ascii');
+    pdf += `${id} 0 obj\n${objects[id]}\nendobj\n`;
+  }
+  const xrefOffset = Buffer.byteLength(pdf, 'ascii');
+  pdf += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+  for (let id = 1; id < objects.length; id++) pdf += `${String(offsets[id]).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return Buffer.from(pdf, 'ascii');
 };
 
 const createReceiptPdf = async ({ orderId, userId = null }) => {
@@ -21,104 +65,55 @@ const createReceiptPdf = async ({ orderId, userId = null }) => {
       { model: OrderItem, as: 'items' },
       { model: Payment, as: 'payments' },
       { model: User, as: 'customer', attributes: ['id', 'first_name', 'last_name', 'email', 'phone'] }
-    ],
-    order: [[{ model: Payment, as: 'payments' }, 'verified_at', 'DESC']]
+    ]
   });
   if (!order || (userId && String(order.user_id) !== String(userId))) {
     const error = new Error('Order not found.');
     error.statusCode = 404;
     throw error;
   }
-  const successfulPayment = (order.payments || []).find((payment) =>
-    payment.status === 'SUCCESS' && Number(payment.amount_minor) === Number(order.total_minor));
-  if (order.payment_status !== 'PAID' || !successfulPayment) {
+  const payment = (order.payments || []).find((item) =>
+    item.status === 'SUCCESS' && Number(item.amount_minor) === Number(order.total_minor));
+  if (order.payment_status !== 'PAID' || !payment) {
     const error = new Error('A receipt is available only after successful payment verification.');
     error.statusCode = 409;
     throw error;
   }
-
-  const doc = new PDFDocument({ size: 'A4', margin: 48, info: {
-    Title: `Receipt ${order.order_number}`,
-    Author: BUSINESS.name,
-    Subject: 'Payment receipt'
-  }});
-  const chunks = [];
-  const bufferPromise = new Promise((resolve, reject) => {
-    doc.on('data', chunk => chunks.push(chunk));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-  });
-
-  const navy = '#101F3D';
-  const muted = '#64748b';
   const customer = order.customer || {};
   const address = order.shipping_address || {};
-  const customerName = [customer.first_name, customer.last_name].filter(Boolean).join(' ') || address.recipient_name || 'Customer';
-
-  doc.fillColor(navy).font('Helvetica-Bold').fontSize(20).text(BUSINESS.name);
-  doc.font('Helvetica').fontSize(9).fillColor(muted).text(BUSINESS.cac);
-  doc.text(BUSINESS.address, { width: 490 });
-  doc.moveDown(1.2);
-  doc.fillColor(navy).font('Helvetica-Bold').fontSize(18).text('PAYMENT RECEIPT');
-  doc.moveDown(0.4);
-  doc.font('Helvetica').fontSize(10).fillColor('#111827');
-  doc.text(`Order number: ${order.order_number}`);
-  doc.text(`Receipt date: ${new Date(successfulPayment.verified_at || successfulPayment.createdAt).toLocaleString('en-NG')}`);
-  doc.text(`Payment reference: ${successfulPayment.provider_reference || '—'}`);
-  doc.text('Payment status: PAID');
-  doc.moveDown();
-  doc.font('Helvetica-Bold').fillColor(navy).text('BILLED TO');
-  doc.font('Helvetica').fillColor('#111827').text(customerName);
-  if (customer.email) doc.text(customer.email);
-  if (customer.phone || address.phone) doc.text(customer.phone || address.phone);
-  doc.text([
-    address.address_line_1, address.address_line_2, address.city,
-    address.state, address.postal_code, address.country
-  ].filter(Boolean).join(', '), { width: 490 });
-  doc.moveDown();
-
-  const x0 = 48, x1 = 315, x2 = 385, x3 = 470, x4 = 548;
-  let y = doc.y + 6;
-  doc.rect(x0, y, 500, 24).fill(navy);
-  doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(9);
-  doc.text('ITEM', x0 + 8, y + 8, { width: 250 });
-  doc.text('QTY', x1, y + 8, { width: 45, align: 'right' });
-  doc.text('UNIT', x2 - 20, y + 8, { width: 75, align: 'right' });
-  doc.text('TOTAL', x4 - 72, y + 8, { width: 64, align: 'right' });
-  y += 24;
-  doc.fillColor('#111827').font('Helvetica').fontSize(9);
-  for (const item of (order.items || [])) {
-    const description = [item.product_name_snapshot, item.size_snapshot, item.color_snapshot].filter(Boolean).join(' / ');
-    const height = Math.max(25, doc.heightOfString(description, { width: 250 }) + 12);
-    if (y + height > 700) { doc.addPage(); y = 48; }
-    doc.text(description, x0 + 8, y + 7, { width: 250 });
-    doc.text(String(item.quantity), x1, y + 7, { width: 45, align: 'right' });
-    doc.text(money(Number(item.unit_price_minor), order.currency_code), x2 - 20, y + 7, { width: 75, align: 'right' });
-    doc.text(money(Number(item.line_total_minor), order.currency_code), x4 - 72, y + 7, { width: 64, align: 'right' });
-    doc.moveTo(x0, y + height).lineTo(x0 + 500, y + height).strokeColor('#e2e8f0').stroke();
-    y += height;
-  }
-  y += 14;
-  const totals = [
-    ['Subtotal', order.subtotal_minor],
-    ['Shipping', order.shipping_minor],
-    ['Discount', -Number(order.discount_minor || 0)]
+  const lines = [
+    BUSINESS.name,
+    BUSINESS.cac,
+    BUSINESS.address,
+    '',
+    'PAYMENT RECEIPT',
+    `Order number: ${order.order_number}`,
+    `Receipt date: ${new Date(payment.verified_at || payment.createdAt).toLocaleString('en-NG')}`,
+    `Payment reference: ${payment.provider_reference || '—'}`,
+    'Payment status: PAID',
+    '',
+    'BILLED TO',
+    [customer.first_name, customer.last_name].filter(Boolean).join(' ') || address.recipient_name || 'Customer',
+    customer.email || '',
+    customer.phone || address.phone || '',
+    [address.address_line_1, address.address_line_2, address.city, address.state, address.postal_code, address.country].filter(Boolean).join(', '),
+    '',
+    'ITEMS',
+    'Product | Qty | Unit price | Line total',
+    ...(order.items || []).map((item) => `${item.product_name_snapshot} ${item.size_snapshot || ''} ${item.color_snapshot || ''} | ${item.quantity} | ${money(Number(item.unit_price_minor), order.currency_code)} | ${money(Number(item.line_total_minor), order.currency_code)}`),
+    '',
+    `Subtotal: ${money(Number(order.subtotal_minor), order.currency_code)}`,
+    `Shipping: ${money(Number(order.shipping_minor), order.currency_code)}`,
+    `Discount: -${money(Number(order.discount_minor || 0), order.currency_code)}`,
+    `TOTAL PAID: ${money(Number(order.total_minor), order.currency_code)}`,
+    '',
+    'Thank you for shopping with OfficialBamClothings.',
+    'This receipt confirms payment received. Please retain it for your records.'
   ];
-  for (const [label, amount] of totals) {
-    doc.font('Helvetica').fillColor(muted).text(label, 340, y, { width: 100, align: 'right' });
-    doc.fillColor('#111827').text(amount < 0 ? `-${money(Math.abs(amount), order.currency_code)}` : money(amount, order.currency_code), 445, y, { width: 103, align: 'right' });
-    y += 18;
-  }
-  doc.moveTo(340, y).lineTo(548, y).strokeColor(navy).stroke();
-  y += 8;
-  doc.font('Helvetica-Bold').fontSize(12).fillColor(navy).text('TOTAL PAID', 340, y, { width: 100, align: 'right' });
-  doc.text(money(Number(order.total_minor), order.currency_code), 445, y, { width: 103, align: 'right' });
-  doc.moveDown(4);
-  doc.font('Helvetica').fontSize(9).fillColor(muted).text('Thank you for shopping with OfficialBamClothings.', { align: 'center' });
-  doc.text('This receipt confirms payment received. Please retain it for your records.', { align: 'center' });
-  doc.end();
-
-  return { buffer: await bufferPromise, filename: `OfficialBamClothings-Receipt-${order.order_number}.pdf` };
+  return {
+    buffer: buildPdf(lines),
+    filename: `OfficialBamClothings-Receipt-${order.order_number}.pdf`
+  };
 };
 
 module.exports = { createReceiptPdf };
