@@ -127,6 +127,26 @@ const deliverFinancialAuditExport = async ({ limit = 25 } = {}) => {
   return { examined: candidates.length, delivered: results.filter((item) => item.delivered).length, results };
 };
 
+const retryFailedFinancialAuditExport = async ({ auditLogId } = {}) => {
+  if (!/^\\d+$/.test(String(auditLogId || ''))) throw new Error('INVALID_AUDIT_LOG_ID');
+  const existing = await sequelize.query(
+    'SELECT status FROM financial_audit_export_outbox WHERE audit_log_id = :auditLogId',
+    { replacements: { auditLogId: String(auditLogId) }, type: QueryTypes.SELECT }
+  );
+  if (!existing.length) throw Object.assign(new Error('Financial audit export record not found.'), { statusCode: 404 });
+  if (existing[0].status !== 'FAILED') throw Object.assign(new Error('Only failed audit export records can be manually retried.'), { statusCode: 409 });
+  const updated = await sequelize.query(
+    \`UPDATE financial_audit_export_outbox
+     SET status = 'PENDING', attempts = 0, next_attempt_at = NOW(),
+         locked_until = NULL, lock_token = NULL, last_error_code = NULL, updated_at = NOW()
+     WHERE audit_log_id = :auditLogId AND status = 'FAILED'
+     RETURNING audit_log_id\`,
+    { replacements: { auditLogId: String(auditLogId) }, type: QueryTypes.SELECT }
+  );
+  if (!updated.length) throw Object.assign(new Error('Audit export status changed; refresh the record before retrying.'), { statusCode: 409 });
+  return { audit_log_id: String(auditLogId), status: 'PENDING' };
+};
+
 const getFinancialAuditExportHealth = async () => {
   const grouped = await sequelize.query(
     'SELECT status, COUNT(*)::integer AS count FROM financial_audit_export_outbox GROUP BY status',
@@ -141,4 +161,4 @@ const getFinancialAuditExportHealth = async () => {
   return { counts, oldest_pending_age_seconds: oldest[0] && oldest[0].age_seconds !== null ? Number(oldest[0].age_seconds) : null };
 };
 
-module.exports = { deliverFinancialAuditExport, getFinancialAuditExportHealth, getSinkConfig, stableStringify };
+module.exports = { deliverFinancialAuditExport, retryFailedFinancialAuditExport, getFinancialAuditExportHealth, getSinkConfig, stableStringify };
