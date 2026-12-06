@@ -57,7 +57,8 @@ describe('operational queue monitoring', () => {
       counts: { PENDING: 0, FAILED: 2 }, oldest_pending_age_seconds: null
     });
     getEmailNotificationOutboxHealth.mockResolvedValue({
-      counts: { PENDING: 0, FAILED: 0 }, oldest_pending_age_seconds: null
+      counts: { PENDING: 0, FAILED: 0 }, oldest_pending_age_seconds: null,
+      stale_processing_count: 1, oldest_stale_processing_age_seconds: 360
     });
 
     const result = await runOperationalMonitoring();
@@ -66,6 +67,7 @@ describe('operational queue monitoring', () => {
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'WEBHOOK_INBOX_QUEUE_BACKLOG' }));
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'FINANCIAL_AUDIT_OUTBOX_QUEUE_BACKLOG' }));
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'NOTIFICATION_OUTBOX_EVENTS_FAILED' }));
+    expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'EMAIL_NOTIFICATION_OUTBOX_QUEUE_BACKLOG' }));
   });
 
   test('alerts on unresolved payment, refund and supplier transfer outcomes', async () => {
