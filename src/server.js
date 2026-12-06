@@ -16,7 +16,7 @@ const startServer = async () => {
     // Run one alert-capable connectivity check before startup fails on a database outage.
     await runOperationalMonitoringJob();
     await connectDatabase();
-    const server = app.listen(PORT, () => {
+    const server = app.listen(PORT, '0.0.0.0', () => {
       console.log(
         `OfficialBamClothings API running on port ${PORT}`
       );
