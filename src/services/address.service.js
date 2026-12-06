@@ -2,7 +2,7 @@
 
 const { Transaction } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { User, Address } = require('../models');
+const { User, Address, ShippingQuote } = require('../models');
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const publicFields = [
@@ -54,6 +54,12 @@ const updateAddress = async (userId, addressId, input) => sequelize.transaction(
   }
   await address.update(input, { transaction });
 
+  // Address changes invalidate outstanding destination-specific shipping quotes.
+  await ShippingQuote.update({ status: 'SUPERSEDED' }, {
+    where: { shipping_address_id: address.id, status: 'ACTIVE' },
+    transaction
+  });
+
   if (input.is_default === false && address.is_default === false) {
     const anotherDefault = await Address.findOne({
       where: { user_id: userId, is_default: true },
@@ -82,6 +88,13 @@ const deleteAddress = async (userId, addressId) => sequelize.transaction({
     lock: transaction.LOCK.UPDATE
   });
   if (!address) throw fail(404, 'Address not found.');
+  const quoteCount = await ShippingQuote.count({
+    where: { shipping_address_id: address.id },
+    transaction
+  });
+  if (quoteCount > 0) {
+    throw fail(409, 'This address is linked to shipping or order history and cannot be deleted. Edit it or save another address instead.');
+  }
   const wasDefault = address.is_default;
   await address.destroy({ transaction });
   if (wasDefault) {
