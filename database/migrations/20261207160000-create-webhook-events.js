@@ -13,6 +13,7 @@ module.exports = {
       attempts: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 },
       next_attempt_at: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.fn('NOW') },
       locked_until: { type: Sequelize.DATE, allowNull: true },
+      lock_token: { type: Sequelize.UUID, allowNull: true },
       last_error_code: { type: Sequelize.STRING(80), allowNull: true },
       received_at: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.fn('NOW') },
       processed_at: { type: Sequelize.DATE, allowNull: true },
