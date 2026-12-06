@@ -4,5 +4,7 @@ const { authenticate } = require('../middleware/auth.middleware');
 const validate = require('../middleware/validate.middleware');
 const schema = require('../validators/order.validator');
 const router = express.Router();
+router.get('/', authenticate, controller.listCustomerOrders);
+router.get('/:orderId', authenticate, controller.getCustomerOrder);
 router.post('/', authenticate, validate(schema), controller.createOrder);
 module.exports = router;
