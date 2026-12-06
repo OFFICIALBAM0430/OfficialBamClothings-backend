@@ -15,6 +15,18 @@ const listInventory = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
+
+const listLocations = async (req, res, next) => {
+  try {
+    const locations = await InventoryLocation.findAll({
+      where: { is_active: true },
+      include: [{ model: Supplier, as: 'supplier', attributes: ['id', 'name'], required: false }],
+      order: [['name', 'ASC']]
+    });
+    return res.status(200).json({ success: true, data: locations });
+  } catch (error) { return next(error); }
+};
+
 const receiveStock = async (req, res, next) => {
   try {
     const result = await inventoryService.receiveStock({
@@ -74,4 +86,4 @@ const fulfillReservation = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { listInventory, receiveStock, adjustStock, reserveStock, releaseReservation, fulfillReservation };
+module.exports = { listInventory, listLocations, receiveStock, adjustStock, reserveStock, releaseReservation, fulfillReservation };
