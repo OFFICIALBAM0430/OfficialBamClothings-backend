@@ -11,7 +11,7 @@ const {
 const router = express.Router();
 
 // Every admin endpoint requires a valid, non-revoked session and a current
-// ADMIN or SUPER_ADMIN role loaded from the database.
+// ADMIN or SUPER_ADMIN role loaded from the database. FINANCE_ADMIN is intentionally excluded.
 router.use(authenticate, authorize('ADMIN', 'SUPER_ADMIN'));
 
 router.get('/dashboard', controller.dashboard);
