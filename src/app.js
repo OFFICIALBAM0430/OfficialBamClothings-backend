@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const { parseTrustProxy } = require('./config/trust-proxy');
 const { createRateLimiter } = require('./middleware/rate-limit');
 const healthRoutes = require('./routes/health.routes');
 const authRoutes = require('./routes/auth.routes');
@@ -22,13 +23,8 @@ const financialReconciliationRoutes = require('./routes/financial-reconciliation
 const supplierPayoutRoutes = require('./routes/supplier-payout.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const app = express();
-if (process.env.TRUST_PROXY) {
-  const trustProxy = process.env.TRUST_PROXY.trim();
-  const hopCount = Number(trustProxy);
-  app.set('trust proxy', Number.isInteger(hopCount) && hopCount >= 0
-    ? hopCount
-    : trustProxy.split(',').map((value) => value.trim()));
-}
+const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+if (trustProxy !== false) app.set('trust proxy', trustProxy);
 app.use(helmet());
 app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:3000',
