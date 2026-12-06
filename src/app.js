@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
-const rateLimit = require('express-rate-limit');
+const { createRateLimiter } = require('./middleware/rate-limit');
 const healthRoutes = require('./routes/health.routes');
 const authRoutes = require('./routes/auth.routes');
 const supplierRoutes = require('./routes/supplier.routes');
@@ -22,6 +22,7 @@ const financialReconciliationRoutes = require('./routes/financial-reconciliation
 const supplierPayoutRoutes = require('./routes/supplier-payout.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const app = express();
+if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
 app.use(helmet());
 app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:3000',
@@ -35,15 +36,11 @@ app.use(express.urlencoded({ extended: true }));
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
 }
-const apiLimiter = rateLimit({
+const apiLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 100,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: 'Too many requests. Please try again later.'
-  }
+  prefix: 'api',
+  message: 'Too many requests. Please try again later.'
 });
 app.use('/api', apiLimiter);
 app.get('/', (req, res) => {
