@@ -70,3 +70,17 @@ Metadata is allowlisted. OTPs, account numbers, recipient codes, transfer codes,
 `GET /api/v1/financial-reconciliation/admin/webhook-inbox`
 
 Returns Paystack and AfterShip event counts grouped by provider and processing status, the oldest pending/failed event with age and attempt count, and up to 20 recent failed event summaries. It does not expose webhook payloads, payment references, customer contact data or secrets. Events retry automatically with backoff up to the configured attempt limit; terminal failures require investigation against the provider dashboard and internal payment/shipment state before any manual recovery.
+
+
+## Payment provider reconciliation
+
+Finance administrators and super administrators can reconcile an uncertain payment using its existing stored Paystack reference:
+
+- `POST /api/v1/financial-reconciliation/admin/payments/:reference/reconcile`
+- Requires `FINANCE_ADMIN` or `SUPER_ADMIN` and a recent MFA step-up.
+- Calls Paystack verification for the existing reference and compares the provider reference, amount and currency with the stored payment.
+- A successful provider result posts/reuses the idempotent ledger journal and updates the order through the existing payment service.
+- Amount/reference/currency mismatch remains in manual review. Provider timeouts do not create a new payment reference.
+- Every attempt is written to the financial audit log and then to the external audit export outbox when that migration is applied.
+
+Never generate a replacement reference for an `INITIATION_UNKNOWN` payment. Resolve the original provider reference first.
