@@ -38,7 +38,8 @@ const createAddress = async (userId, input) => sequelize.transaction({
 const updateAddress = async (userId, addressId, input) => sequelize.transaction({
   isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE
 }, async (transaction) => {
-  await User.findByPk(userId, { transaction, lock: transaction.LOCK.UPDATE });
+  const user = await User.findByPk(userId, { transaction, lock: transaction.LOCK.UPDATE });
+  if (!user) throw fail(404, 'Customer account not found.');
   const address = await Address.findOne({
     where: { id: addressId, user_id: userId },
     transaction,
