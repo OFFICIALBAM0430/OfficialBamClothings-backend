@@ -31,13 +31,13 @@ const startServer = async () => {
     startOperationalMonitoringJob();
     startFinancialAuditExportJob();
     process.on('unhandledRejection', (error) => {
-      console.error('Unhandled Rejection:', error);
+      console.error('Unhandled Rejection:', error && error.name ? error.name : 'UnhandledError');
       server.close(() => {
         process.exit(1);
       });
     });
   } catch (error) {
-    console.error('Unable to start application:', error.message);
+    console.error('Unable to start application:', error.name || 'StartupError');
     process.exit(1);
   }
 };
