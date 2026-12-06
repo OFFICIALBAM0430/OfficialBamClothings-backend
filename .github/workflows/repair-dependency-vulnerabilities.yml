@@ -1,4 +1,4 @@
-name: Repair dependency vulnerabilities
+name: Dependency security audit
 
 on:
   push:
@@ -6,13 +6,14 @@ on:
     paths:
       - .github/workflows/repair-dependency-vulnerabilities.yml
       - package.json
+      - package-lock.json
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  repair:
+  audit:
     runs-on: ubuntu-latest
     env:
       NODE_ENV: test
@@ -27,26 +28,6 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Rebase on the latest main branch
-        run: |
-          git fetch origin main
-          git checkout -B main origin/main
-
-      - name: Apply reviewed dependency remediations
-        run: npm audit fix --package-lock-only || true
-
-      - name: Refresh the lockfile patch on the latest main branch
-        run: |
-          if ! git diff --quiet -- package-lock.json; then
-            git stash push -m npm-audit-lock -- package-lock.json
-            git fetch origin main
-            git reset --hard origin/main
-            git stash pop
-          else
-            git fetch origin main
-            git reset --hard origin/main
-          fi
-
       - name: Install exact locked dependencies
         run: npm ci
 
@@ -60,15 +41,3 @@ jobs:
 
       - name: Run backend tests
         run: npm test -- --ci
-
-      - name: Commit the repaired lockfile
-        run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "No package-lock changes were required."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "fix: update vulnerable npm dependencies"
-          git push origin main
