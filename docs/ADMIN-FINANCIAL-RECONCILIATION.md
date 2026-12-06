@@ -1,6 +1,6 @@
 # Admin Financial Reconciliation API
 
-All endpoints require an authenticated `ADMIN` or `SUPER_ADMIN` account.
+All endpoints require an authenticated `ADMIN`, `FINANCE_ADMIN` or `SUPER_ADMIN` account. The finance role has access only to financial reconciliation and finance routes.
 
 ## Summary
 
