@@ -10,7 +10,8 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "migrate": "sequelize-cli db:migrate --env production",
-    "migrate:status": "sequelize-cli db:migrate:status --env production"
+    "migrate:status": "sequelize-cli db:migrate:status --env production",
+    "bootstrap:super-admin": "node scripts/bootstrap-super-admin.js"
   },
   "engines": {
     "node": ">=20"
