@@ -192,8 +192,14 @@ const getWebhookInboxHealth = async () => {
   }
   const oldestPending = await WebhookEvent.findOne({
     where: { status: { [Op.in]: ['PENDING', 'FAILED'] } },
-    attributes: ['id', 'provider', 'event_type', 'received_at', 'attempts'],
+    attributes: ['id', 'provider', 'event_type', 'received_at', 'attempts', 'status'],
     order: [['received_at', 'ASC']]
+  });
+  const recentFailed = await WebhookEvent.findAll({
+    where: { status: 'FAILED' },
+    attributes: ['id', 'provider', 'event_type', 'attempts', 'last_error_code', 'received_at'],
+    order: [['received_at', 'DESC']],
+    limit: 20
   });
   return {
     counts,
@@ -201,9 +207,19 @@ const getWebhookInboxHealth = async () => {
       id: oldestPending.id,
       provider: oldestPending.provider,
       event_type: oldestPending.event_type,
+      status: oldestPending.status,
       received_at: oldestPending.received_at,
+      age_seconds: Math.max(0, Math.floor((Date.now() - new Date(oldestPending.received_at).getTime()) / 1000)),
       attempts: oldestPending.attempts
-    } : null
+    } : null,
+    recent_failed: recentFailed.map((event) => ({
+      id: event.id,
+      provider: event.provider,
+      event_type: event.event_type,
+      attempts: event.attempts,
+      last_error_code: event.last_error_code,
+      received_at: event.received_at
+    }))
   };
 };
 
