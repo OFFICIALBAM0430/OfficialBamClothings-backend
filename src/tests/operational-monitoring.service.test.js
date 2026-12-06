@@ -1,0 +1,85 @@
+'use strict';
+
+jest.mock('../services/operational-alert.service', () => ({ sendOperationalAlert: jest.fn().mockResolvedValue({ sent: true }) }));
+jest.mock('../services/webhook-inbox.service', () => ({ getWebhookInboxHealth: jest.fn() }));
+jest.mock('../services/financial-audit-outbox.service', () => ({ getFinancialAuditOutboxHealth: jest.fn() }));
+jest.mock('../services/notification-outbox.service', () => ({ getNotificationOutboxHealth: jest.fn() }));
+jest.mock('../services/email-notification-outbox.service', () => ({ getEmailNotificationOutboxHealth: jest.fn() }));
+
+const { sendOperationalAlert } = require('../services/operational-alert.service');
+const { getWebhookInboxHealth } = require('../services/webhook-inbox.service');
+const { getFinancialAuditOutboxHealth } = require('../services/financial-audit-outbox.service');
+const { getNotificationOutboxHealth } = require('../services/notification-outbox.service');
+const { getEmailNotificationOutboxHealth } = require('../services/email-notification-outbox.service');
+const { runOperationalMonitoring, sumWebhookCounts } = require('../services/operational-monitoring.service');
+
+describe('operational queue monitoring', () => {
+  const originalEnv = process.env;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env = {
+      ...originalEnv,
+      OPERATIONAL_ALERTS_ENABLED: 'true',
+      WEBHOOK_INBOX_ENABLED: 'true',
+      FINANCIAL_AUDIT_OUTBOX_ENABLED: 'true',
+      NOTIFICATION_OUTBOX_ENABLED: 'true',
+      EMAIL_NOTIFICATION_OUTBOX_ENABLED: 'true'
+    };
+  });
+  afterAll(() => { process.env = originalEnv; });
+
+  test('sums webhook provider states safely', () => {
+    expect(sumWebhookCounts({
+      PAYSTACK: { PENDING: 2, FAILED: 1 },
+      AFTERSHIP: { PENDING: 3, FAILED: 4 }
+    }, 'FAILED')).toBe(5);
+  });
+
+  test('alerts on failed items and queues pending for more than five minutes', async () => {
+    getWebhookInboxHealth.mockResolvedValue({
+      counts: { PAYSTACK: { PENDING: 2, PROCESSING: 0, FAILED: 1 } },
+      oldest_pending: { age_seconds: 360 }
+    });
+    getFinancialAuditOutboxHealth.mockResolvedValue({
+      counts: { PENDING: 1, FAILED: 0 }, oldest_pending_age_seconds: 360
+    });
+    getNotificationOutboxHealth.mockResolvedValue({
+      counts: { PENDING: 0, FAILED: 2 }, oldest_pending_age_seconds: null
+    });
+    getEmailNotificationOutboxHealth.mockResolvedValue({
+      counts: { PENDING: 0, FAILED: 0 }, oldest_pending_age_seconds: null
+    });
+
+    const result = await runOperationalMonitoring();
+    expect(result).toEqual({ checks: 4, failures: 0 });
+    expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'WEBHOOK_INBOX_EVENTS_FAILED' }));
+    expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'WEBHOOK_INBOX_QUEUE_BACKLOG' }));
+    expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'FINANCIAL_AUDIT_OUTBOX_QUEUE_BACKLOG' }));
+    expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'NOTIFICATION_OUTBOX_EVENTS_FAILED' }));
+  });
+
+  test('does not query queues whose workers are disabled', async () => {
+    process.env.WEBHOOK_INBOX_ENABLED = 'false';
+    process.env.FINANCIAL_AUDIT_OUTBOX_ENABLED = 'false';
+    process.env.NOTIFICATION_OUTBOX_ENABLED = 'false';
+    process.env.EMAIL_NOTIFICATION_OUTBOX_ENABLED = 'false';
+    const result = await runOperationalMonitoring();
+    expect(result).toEqual({ checks: 0, failures: 0 });
+    expect(getWebhookInboxHealth).not.toHaveBeenCalled();
+    expect(getFinancialAuditOutboxHealth).not.toHaveBeenCalled();
+  });
+
+  test('reports monitoring query failures without leaking the error message', async () => {
+    getWebhookInboxHealth.mockRejectedValue(new Error('sensitive database connection string'));
+    process.env.FINANCIAL_AUDIT_OUTBOX_ENABLED = 'false';
+    process.env.NOTIFICATION_OUTBOX_ENABLED = 'false';
+    process.env.EMAIL_NOTIFICATION_OUTBOX_ENABLED = 'false';
+    const result = await runOperationalMonitoring();
+    expect(result).toEqual({ checks: 1, failures: 1 });
+    expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'OPERATIONAL_MONITORING_CHECK_FAILED',
+      errorCode: 'Error'
+    }));
+    expect(JSON.stringify(sendOperationalAlert.mock.calls)).not.toContain('sensitive database');
+  });
+});
