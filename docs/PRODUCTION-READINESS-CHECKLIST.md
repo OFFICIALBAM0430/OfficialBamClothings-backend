@@ -21,6 +21,7 @@ This checklist is the release gate for OfficialBamClothings. Source code and CI 
 - [ ] Verify webhook, rate-limit, audit, notification and email tables/indexes exist.
 - [ ] Verify the financial audit immutability trigger exists and blocks UPDATE/DELETE/TRUNCATE.
 - [ ] Verify all model checks and health endpoints after migration.
+- [ ] Verify GET /api/v1/financial-reconciliation/admin/financial-audit-export reports the external archive queue state.
 
 Do not use `db:migrate:undo:all`. Do not manually reorder migration files. Use `docs/OUTBOX-DEPLOYMENT-CHECKLIST.md` for the exact outbox/webhook/rate-limit migration dependencies.
 
@@ -111,7 +112,9 @@ Keep `PAYSTACK_SUPPLIER_TRANSFERS_ENABLED=false` until every item above is compl
 - [ ] Provision finance staff with the restricted `FINANCE_ADMIN` role through the controlled staff process; general `ADMIN` accounts cannot access refund or supplier payout routes.
 - [ ] Store `ADMIN_MFA_ENCRYPTION_KEY` in the production secret manager; finance administrators must enroll TOTP MFA and complete the ten-minute step-up flow before finance access is granted.
 - [ ] Export financial audit records to a separately controlled append-only system for stronger tamper resistance.
-- [ ] Define backup, restore, incident response and key-rotation procedures.
+- [ ] Configure managed PostgreSQL backups/PITR and complete an isolated restore drill using docs/DATABASE-BACKUP-RESTORE.md.
+- [ ] Train on and assign owners for docs/INCIDENT-RESPONSE-RUNBOOK.md.
+- [ ] Complete the external WORM receiver contract in docs/FINANCIAL-AUDIT-ARCHIVE.md before enabling archive export.
 - [ ] Perform an external security assessment before processing significant customer volume.
 
 ## 9. Final go-live sign-off
