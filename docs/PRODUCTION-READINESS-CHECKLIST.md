@@ -100,7 +100,9 @@ Keep `PAYSTACK_SUPPLIER_TRANSFERS_ENABLED=false` until every item above is compl
 - [ ] Verify global and authentication rate limits are shared across app instances using PostgreSQL.
 - [ ] Confirm reverse-proxy trust configuration by checking observed client IPs in a controlled environment.
 - [ ] Confirm logs do not include authorization headers, OTPs, secrets, bank account numbers or raw provider payloads.
-- [ ] Configure alerts for failed webhook events, outbox queue age, payment review, unknown refund/transfer outcomes, and database errors.
+- [ ] Configure `OPERATIONAL_ALERT_EMAIL` and enable `OPERATIONAL_ALERTS_ENABLED=true` only after verifying Brevo delivery to the operations owner.
+- [ ] Verify email alerts for webhook inbox worker failures and financial-audit, in-app-notification and customer-email outbox worker failures. Alerts are cooldown-limited per event type and exclude stack traces, customer data and secrets.
+- [ ] Add threshold-based monitoring for failed webhook events, outbox queue age, payment review, unknown refund/transfer outcomes, and database errors; worker-failure email alerts alone do not cover these conditions.
 - [ ] Provision finance staff with the restricted `FINANCE_ADMIN` role through the controlled staff process; general `ADMIN` accounts cannot access refund or supplier payout routes.
 - [ ] Store `ADMIN_MFA_ENCRYPTION_KEY` in the production secret manager; finance administrators must enroll TOTP MFA and complete the ten-minute step-up flow before finance access is granted.
 - [ ] Export financial audit records to a separately controlled append-only system for stronger tamper resistance.
