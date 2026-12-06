@@ -68,6 +68,20 @@ describe('operational queue monitoring', () => {
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'NOTIFICATION_OUTBOX_EVENTS_FAILED' }));
   });
 
+  test('alerts on unresolved payment, refund and supplier transfer outcomes', async () => {
+    getOperationalExceptions.mockResolvedValue({ counts: { payments: 2, refunds: 1, supplier_payouts: 1 } });
+    process.env.WEBHOOK_INBOX_ENABLED = 'false';
+    process.env.FINANCIAL_AUDIT_OUTBOX_ENABLED = 'false';
+    process.env.NOTIFICATION_OUTBOX_ENABLED = 'false';
+    process.env.EMAIL_NOTIFICATION_OUTBOX_ENABLED = 'false';
+    process.env.FINANCIAL_AUDIT_EXPORT_ENABLED = 'false';
+    const result = await runOperationalMonitoring();
+    expect(result).toEqual({ checks: 2, failures: 0, database_available: true });
+    expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'PAYMENT_RECONCILIATION_REQUIRED' }));
+    expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'REFUND_RECONCILIATION_REQUIRED' }));
+    expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'SUPPLIER_TRANSFER_RECONCILIATION_REQUIRED' }));
+  });
+
   test('does not query queues whose workers are disabled', async () => {
     process.env.WEBHOOK_INBOX_ENABLED = 'false';
     process.env.FINANCIAL_AUDIT_OUTBOX_ENABLED = 'false';
