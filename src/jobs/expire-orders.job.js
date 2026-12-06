@@ -2,7 +2,7 @@
 
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { Order, Payment, StockReservation, Inventory } = require('../models');
+const { Order, Payment, StockReservation, Inventory, Coupon, CouponRedemption } = require('../models');
 const { enqueueNotification } = require('../services/notification-outbox.service');
 
 const expirePendingOrders = async () => {
@@ -49,6 +49,22 @@ const expirePendingOrders = async () => {
             status: 'RELEASED',
             released_at: new Date()
           }, { transaction });
+        }
+
+        const couponRedemption = await CouponRedemption.findOne({
+          where: { order_id: order.id },
+          transaction,
+          lock: transaction.LOCK.UPDATE
+        });
+        if (couponRedemption) {
+          const coupon = await Coupon.findByPk(couponRedemption.coupon_id, {
+            transaction,
+            lock: transaction.LOCK.UPDATE
+          });
+          if (coupon && coupon.usage_count > 0) {
+            await coupon.update({ usage_count: coupon.usage_count - 1 }, { transaction });
+          }
+          await couponRedemption.destroy({ transaction });
         }
 
         await Payment.update(
