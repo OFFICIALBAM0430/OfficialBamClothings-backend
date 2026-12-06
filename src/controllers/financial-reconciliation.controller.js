@@ -77,6 +77,20 @@ const webhookInbox = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
+const retryAuditExport = async (req, res, next) => {
+  try {
+    const data = await auditExportService.retryFailedFinancialAuditExport({ auditLogId: req.params.auditLogId });
+    await auditService.recordFinancialAudit({
+      req, action: 'FINANCIAL_AUDIT_EXPORT_RETRY', entityType: 'FINANCIAL_AUDIT_EXPORT',
+      entityId: data.audit_log_id, outcome: 'SUCCESS',
+      metadata: { status: 'PENDING', reason_code: 'ADMIN_RETRY' }
+    });
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const reconcilePayment = async (req, res, next) => {
   const reference = String(req.params.reference || '');
   if (!/^[A-Za-z0-9.=_-]{1,120}$/.test(reference)) {
@@ -120,5 +134,5 @@ const auditLogs = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { summary, transactions, exceptions, dashboard, auditLogs, auditOutbox, notificationOutbox, emailNotificationOutbox, webhookInbox, auditExport, reconcilePayment };
+module.exports = { summary, transactions, exceptions, dashboard, auditLogs, auditOutbox, notificationOutbox, emailNotificationOutbox, webhookInbox, auditExport, retryAuditExport, reconcilePayment };
 
