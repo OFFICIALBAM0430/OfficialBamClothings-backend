@@ -7,6 +7,7 @@ const notificationOutboxService = require('../services/notification-outbox.servi
 const emailNotificationOutboxService = require('../services/email-notification-outbox.service');
 const webhookInboxService = require('../services/webhook-inbox.service');
 const auditExportService = require('../services/financial-audit-export.service');
+const paystackService = require('../services/paystack.service');
 
 const summary = async (req, res, next) => {
   try {
@@ -76,6 +77,29 @@ const webhookInbox = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
+const reconcilePayment = async (req, res, next) => {
+  const reference = String(req.params.reference || '');
+  if (!/^[A-Za-z0-9.=_-]{1,120}$/.test(reference)) {
+    return res.status(400).json({ success: false, message: 'Invalid payment reference.' });
+  }
+  try {
+    const data = await paystackService.verifyAndRecordPayment({ reference });
+    await auditService.recordFinancialAudit({
+      req, action: 'PAYMENT_PROVIDER_RECONCILIATION', entityType: 'PAYMENT',
+      entityId: reference, outcome: data.paid ? 'SUCCESS' : 'PENDING',
+      metadata: { status: data.status, reason_code: 'ADMIN_RECONCILIATION' }
+    });
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    await auditService.recordFinancialAudit({
+      req, action: 'PAYMENT_PROVIDER_RECONCILIATION', entityType: 'PAYMENT',
+      entityId: reference, outcome: 'FAILED',
+      metadata: { reason_code: error.name || 'RECONCILIATION_ERROR' }
+    });
+    return next(error);
+  }
+};
+
 const auditExport = async (req, res, next) => {
   try {
     const data = await auditExportService.getFinancialAuditExportHealth();
@@ -96,5 +120,5 @@ const auditLogs = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { summary, transactions, exceptions, dashboard, auditLogs, auditOutbox, notificationOutbox, emailNotificationOutbox, webhookInbox, auditExport };
+module.exports = { summary, transactions, exceptions, dashboard, auditLogs, auditOutbox, notificationOutbox, emailNotificationOutbox, webhookInbox, auditExport, reconcilePayment };
 
