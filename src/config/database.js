@@ -28,7 +28,7 @@ const connectDatabase = async () => {
     await sequelize.authenticate();
     console.log('PostgreSQL database connected successfully');
   } catch (error) {
-    console.error('Database connection failed:', error.message);
+    console.error('Database connection failed:', error.name || 'DatabaseError');
     throw error;
   }
 };
