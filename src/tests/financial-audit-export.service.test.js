@@ -57,6 +57,24 @@ describe('external financial audit export', () => {
     expect(sequelize.query).toHaveBeenCalledTimes(3);
   });
 
+  test('allows an administrator retry only for a failed archive record', async () => {
+    sequelize.query
+      .mockResolvedValueOnce([{ status: 'FAILED' }])
+      .mockResolvedValueOnce([{ audit_log_id: '42' }]);
+    await expect(require('../services/financial-audit-export.service').retryFailedFinancialAuditExport({ auditLogId: '42' }))
+      .resolves.toEqual({ audit_log_id: '42', status: 'PENDING' });
+    expect(sequelize.query).toHaveBeenCalledTimes(2);
+    expect(sequelize.query.mock.calls[1][0]).toContain("status = 'FAILED'");
+  });
+
+  test('refuses retry for non-failed or malformed audit export identifiers', async () => {
+    await expect(require('../services/financial-audit-export.service').retryFailedFinancialAuditExport({ auditLogId: 'not-an-id' }))
+      .rejects.toThrow('INVALID_AUDIT_LOG_ID');
+    sequelize.query.mockResolvedValueOnce([{ status: 'PENDING' }]);
+    await expect(require('../services/financial-audit-export.service').retryFailedFinancialAuditExport({ auditLogId: '42' }))
+      .rejects.toMatchObject({ statusCode: 409 });
+  });
+
   test('retries archive errors without exposing payload data', async () => {
     sequelize.query
       .mockResolvedValueOnce([{ audit_log_id: '42' }])
