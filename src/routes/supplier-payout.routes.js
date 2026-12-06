@@ -22,7 +22,7 @@ const {
 const { initiateSchema, finalizeSchema } = require('../validators/supplier-transfer.validator');
 
 const router = express.Router();
-router.use(authenticate, authorize('ADMIN', 'SUPER_ADMIN'));
+router.use(authenticate, authorize('FINANCE_ADMIN', 'SUPER_ADMIN'));
 
 router.get('/admin', (req, res, next) => {
   const { error, value } = listQuerySchema.validate(req.query, {
