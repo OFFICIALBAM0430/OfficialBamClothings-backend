@@ -47,6 +47,8 @@ Rotate any secret that has ever been committed, pasted into chat, exposed in log
 Initially keep all flags false:
 
 ```env
+OPERATIONAL_ALERTS_ENABLED=false
+FINANCIAL_AUDIT_EXPORT_ENABLED=false
 FINANCIAL_AUDIT_OUTBOX_ENABLED=false
 NOTIFICATION_OUTBOX_ENABLED=false
 EMAIL_NOTIFICATION_OUTBOX_ENABLED=false
