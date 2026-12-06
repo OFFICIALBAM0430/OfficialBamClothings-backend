@@ -149,6 +149,7 @@ Do not enable a worker before applying and verifying its matching migration. Use
 
 ## Operational and security runbooks
 
+- [Render deployment and operations](docs/RENDER-DEPLOYMENT.md)
 - [Production readiness checklist](docs/PRODUCTION-READINESS-CHECKLIST.md)
 - [Security and integration review](docs/SECURITY-INTEGRATION-REVIEW.md)
 - [Database backup and restore](docs/DATABASE-BACKUP-RESTORE.md)
