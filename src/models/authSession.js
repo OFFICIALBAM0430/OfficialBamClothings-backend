@@ -7,6 +7,7 @@ const AuthSession = sequelize.define('AuthSession', {
   refresh_token_hash: { type: DataTypes.STRING(64), allowNull: false },
   expires_at: { type: DataTypes.DATE, allowNull: false },
   revoked_at: { type: DataTypes.DATE, allowNull: true },
+  admin_mfa_verified_at: { type: DataTypes.DATE, allowNull: true },
   replaced_by_session_id: { type: DataTypes.UUID, allowNull: true }
 }, {
   tableName: 'auth_sessions',
