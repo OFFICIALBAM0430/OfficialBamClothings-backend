@@ -3,7 +3,7 @@
 const Joi = require('joi');
 
 const addressFields = {
-  address_type: Joi.string().valid('SHIPPING', 'BILLING', 'BOTH').default('SHIPPING'),
+  address_type: Joi.string().valid('SHIPPING', 'BILLING', 'BOTH'),
   recipient_name: Joi.string().trim().min(2).max(150),
   phone: Joi.string().trim().min(7).max(30),
   country_code: Joi.string().trim().length(2).uppercase(),
@@ -19,6 +19,7 @@ const addressFields = {
 
 const createAddressSchema = Joi.object({
   ...addressFields,
+  address_type: addressFields.address_type.default('SHIPPING'),
   recipient_name: addressFields.recipient_name.required(),
   phone: addressFields.phone.required(),
   country_code: addressFields.country_code.required(),
