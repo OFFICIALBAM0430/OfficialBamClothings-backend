@@ -43,6 +43,15 @@ describe('Paystack payment webhook controller', () => {
   });
 
 
+  test('rejects non-object Paystack JSON before dispatch', async () => {
+    const body = Buffer.from('null');
+    const req = { body, get: jest.fn().mockReturnValue('valid-signature') };
+    const res = makeResponse();
+    await controller.webhook(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(webhookInbox.enqueueWebhookEvent).not.toHaveBeenCalled();
+  });
+
   test('persists a signature-verified Paystack event in the durable inbox when enabled', async () => {
     const previous = process.env.WEBHOOK_INBOX_ENABLED;
     process.env.WEBHOOK_INBOX_ENABLED = 'true';
