@@ -15,6 +15,7 @@ const InventoryMovement = require('./inventoryMovement');
 const StockReservation = require('./stockReservation');
 const EmailVerificationToken = require('./emailVerificationToken');
 const AuthSession = require('./authSession');
+const AdminMfaCredential = require('./adminMfaCredential');
 const Cart = require('./cart');
 const CartItem = require('./cartItem');
 const Order = require('./order');
@@ -102,6 +103,8 @@ StockReservation.belongsTo(Inventory, { foreignKey: 'inventory_id', as: 'invento
 User.hasMany(EmailVerificationToken, { foreignKey: 'user_id', as: 'emailVerificationTokens' });
 EmailVerificationToken.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 User.hasMany(AuthSession, { foreignKey: 'user_id', as: 'authSessions' });
+User.hasOne(AdminMfaCredential, { foreignKey: 'user_id', as: 'adminMfaCredential' });
+AdminMfaCredential.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 AuthSession.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 
 // Shipping relationships
@@ -191,6 +194,7 @@ module.exports = {
   StockReservation,
   EmailVerificationToken,
   AuthSession,
+  AdminMfaCredential,
   Cart,
   CartItem,
   Order,
