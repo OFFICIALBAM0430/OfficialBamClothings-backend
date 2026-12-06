@@ -10,7 +10,7 @@ const paystackService = require('./paystack.service');
 const shipmentService = require('./shipment.service');
 
 const MAX_ATTEMPTS = 12;
-const LEASE_MS = 2 * 60 * 1000;
+const LEASE_MS = 5 * 60 * 1000;
 
 const pick = (source, keys) => {
   const output = {};
@@ -141,6 +141,7 @@ const deliverWebhookEvents = async ({ limit = 50, now = new Date() } = {}) => {
           status: 'PROCESSING',
           attempts: event.attempts + 1,
           locked_until: new Date(Date.now() + LEASE_MS),
+          lock_token: crypto.randomUUID(),
           last_error_code: null
         }, { transaction });
         return event;
@@ -153,20 +154,21 @@ const deliverWebhookEvents = async ({ limit = 50, now = new Date() } = {}) => {
         status: 'PROCESSED',
         processed_at: new Date(),
         locked_until: null,
+        lock_token: null,
         last_error_code: null
-      }, { where: { id: claimed.id, status: 'PROCESSING' } });
+      }, { where: { id: claimed.id, status: 'PROCESSING', lock_token: claimed.lock_token } });
       results.push({ id: claimed.id, processed: true });
     } catch (error) {
       if (claimed) {
         const attempts = claimed.attempts;
-        const terminal = attempts >= MAX_ATTEMPTS;
         const delayMs = Math.min(60 * 60 * 1000, 1000 * (2 ** Math.min(attempts, 12)));
         await WebhookEvent.update({
-          status: terminal ? 'FAILED' : 'FAILED',
+          status: 'FAILED',
           next_attempt_at: new Date(Date.now() + delayMs),
           locked_until: null,
+          lock_token: null,
           last_error_code: String(error.name || 'WEBHOOK_PROCESSING_ERROR').slice(0, 80)
-        }, { where: { id: claimed.id, status: 'PROCESSING' } }).catch((updateError) => {
+        }, { where: { id: claimed.id, status: 'PROCESSING', lock_token: claimed.lock_token } }).catch((updateError) => {
           console.error('Webhook inbox retry bookkeeping failed:', updateError.name);
         });
       }
