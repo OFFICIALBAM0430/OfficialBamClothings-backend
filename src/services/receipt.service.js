@@ -40,7 +40,7 @@ const buildPdf = (lines) => {
     rows.forEach((line, row) => {
       const fontSize = row === 0 ? 16 : 9;
       const y = 790 - row * 15;
-      commands.push(`/F1 ${fontSize} Tf 50 ${y} Td (${pdfEscape(line)}) Tj`);
+      commands.push(`/F1 ${fontSize} Tf 1 0 0 1 50 ${y} Tm (${pdfEscape(line)}) Tj`);
     });
     commands.push('ET');
     const stream = commands.join('\n');
