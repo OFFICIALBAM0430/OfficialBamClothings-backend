@@ -46,10 +46,21 @@ const webhook = async (req, res) => {
     }
   }
   try {
-    await service.handleTrackingWebhook(event);
-    return res.status(200).json({ success: true, message: 'Tracking update received.' });
+    const result = await service.handleTrackingWebhook(event);
+    if (result && result.ignored) {
+      return res.status(200).json({
+        success: true,
+        message: 'Tracking event received; no matching shipment was found.',
+        data: { processed: false, ignored: true }
+      });
+    }
+    return res.status(200).json({
+      success: true,
+      message: 'Tracking update processed.',
+      data: { processed: true }
+    });
   } catch (error) {
-    console.error('AfterShip webhook processing failed:', error.message);
+    console.error('AfterShip webhook processing failed:', error.name || 'WebhookProcessingError');
     return res.status(500).json({ success: false, message: 'Tracking update could not be processed.' });
   }
 };
