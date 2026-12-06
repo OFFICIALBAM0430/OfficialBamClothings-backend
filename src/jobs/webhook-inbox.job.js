@@ -1,5 +1,7 @@
 'use strict';
 
+const { sendOperationalAlert } = require('../services/operational-alert.service');
+
 const { deliverWebhookEvents } = require('../services/webhook-inbox.service');
 
 let interval = null;
@@ -12,6 +14,7 @@ const runWebhookInbox = async () => {
     await deliverWebhookEvents({ limit: 50 });
   } catch (error) {
     console.error('Webhook inbox worker failed:', error.name);
+    void sendOperationalAlert({ event: 'WEBHOOK_INBOX_WORKER_FAILED', summary: 'Webhook inbox processing failed.', errorCode: error.name }).catch((alertError) => console.error('Operational alert delivery failed:', alertError.name));
   } finally {
     running = false;
   }
