@@ -1,4 +1,4 @@
-const sendTransactionalEmail = async ({ to, toName, subject, htmlContent, textContent, tags = [] }) => {
+const sendTransactionalEmail = async ({ to, toName, subject, htmlContent, textContent, tags = [], attachment = [] }) => {
   const apiKey = process.env.BREVO_API_KEY;
   const senderEmail = process.env.BREVO_SENDER_EMAIL;
   const senderName = process.env.BREVO_SENDER_NAME || 'OfficialBamClothings';
@@ -20,7 +20,8 @@ const sendTransactionalEmail = async ({ to, toName, subject, htmlContent, textCo
       subject,
       htmlContent,
       textContent,
-      tags
+      tags,
+      ...(attachment.length ? { attachment } : {})
     }),
     signal: AbortSignal.timeout(15000)
   });
