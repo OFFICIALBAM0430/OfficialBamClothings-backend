@@ -93,13 +93,13 @@ describe('durable webhook inbox', () => {
     const claimed = { id: 'evt-2', provider: 'PAYSTACK', payload: {
       event: 'transfer.reversed',
       data: { reference: 'ref-2', amount: 1000, currency: 'NGN', status: 'success' }
-    }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), attempts: 1, update: jest.fn() };
+    }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), lock_token: null, attempts: 1, update: jest.fn() };
     WebhookEvent.findByPk.mockResolvedValue(claimed);
     WebhookEvent.update.mockResolvedValue([1]);
     transfers.handleProviderTransferEvent.mockResolvedValue({});
     const result = await deliverWebhookEvents();
     expect(transfers.handleProviderTransferEvent).toHaveBeenCalledWith(expect.objectContaining({ status: 'reversed' }));
-    expect(WebhookEvent.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'PROCESSED' }), { where: { id: 'evt-2', status: 'PROCESSING' } });
+    expect(WebhookEvent.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'PROCESSED', lock_token: null }), { where: { id: 'evt-2', status: 'PROCESSING', lock_token: expect.any(String) } });
     expect(result.processed).toBe(1);
   });
 
@@ -138,6 +138,6 @@ describe('durable webhook inbox', () => {
     expect(result.processed).toBe(0);
     expect(WebhookEvent.update).toHaveBeenLastCalledWith(expect.objectContaining({
       status: 'FAILED', locked_until: null, last_error_code: 'Error'
-    }), { where: { id: 'evt-f', status: 'PROCESSING' } });
+    }), { where: { id: 'evt-f', status: 'PROCESSING', lock_token: expect.any(String) } });
   });
 });
