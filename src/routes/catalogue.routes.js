@@ -2,6 +2,7 @@ const express = require('express');
 const controller = require('../controllers/catalogue.controller');
 const { authenticate, authorize } = require('../middleware/auth.middleware');
 const validate = require('../middleware/validate.middleware');
+const { productImageUpload } = require('../middleware/product-image-upload.middleware');
 const schemas = require('../validators/catalogue.validator');
 
 const router = express.Router();
@@ -28,6 +29,14 @@ router.delete('/admin/products/:id', ...adminOnly, validateParams(schemas.idPara
 
 router.post('/admin/products/:productId/variants', ...adminOnly, validateParams(schemas.productParams), validate(schemas.variantSchema), controller.createVariant);
 router.patch('/admin/variants/:id', ...adminOnly, validateParams(schemas.idParams), validate(schemas.variantUpdateSchema), controller.updateVariant);
+router.post(
+  '/admin/products/:productId/images/upload',
+  ...adminOnly,
+  validateParams(schemas.productParams),
+  productImageUpload,
+  validate(schemas.imageUploadSchema),
+  controller.uploadProductImage
+);
 router.post('/admin/products/:productId/images', ...adminOnly, validateParams(schemas.productParams), validate(schemas.imageSchema), controller.addProductImage);
 router.delete('/admin/images/:id', ...adminOnly, validateParams(schemas.idParams), controller.deleteProductImage);
 
