@@ -1,5 +1,7 @@
 'use strict';
 
+jest.mock('../config/database', () => ({ sequelize: { authenticate: jest.fn().mockResolvedValue(true) } }));
+jest.mock('../services/financial-reconciliation.service', () => ({ getOperationalExceptions: jest.fn() }));
 jest.mock('../services/operational-alert.service', () => ({ sendOperationalAlert: jest.fn().mockResolvedValue({ sent: true }) }));
 jest.mock('../services/webhook-inbox.service', () => ({ getWebhookInboxHealth: jest.fn() }));
 jest.mock('../services/financial-audit-outbox.service', () => ({ getFinancialAuditOutboxHealth: jest.fn() }));
@@ -7,6 +9,8 @@ jest.mock('../services/notification-outbox.service', () => ({ getNotificationOut
 jest.mock('../services/email-notification-outbox.service', () => ({ getEmailNotificationOutboxHealth: jest.fn() }));
 
 const { sendOperationalAlert } = require('../services/operational-alert.service');
+const { sequelize } = require('../config/database');
+const { getOperationalExceptions } = require('../services/financial-reconciliation.service');
 const { getWebhookInboxHealth } = require('../services/webhook-inbox.service');
 const { getFinancialAuditOutboxHealth } = require('../services/financial-audit-outbox.service');
 const { getNotificationOutboxHealth } = require('../services/notification-outbox.service');
@@ -17,6 +21,8 @@ describe('operational queue monitoring', () => {
   const originalEnv = process.env;
   beforeEach(() => {
     jest.clearAllMocks();
+    sequelize.authenticate.mockResolvedValue(true);
+    getOperationalExceptions.mockResolvedValue({ counts: { payments: 0, refunds: 0, supplier_payouts: 0 } });
     process.env = {
       ...originalEnv,
       OPERATIONAL_ALERTS_ENABLED: 'true',
@@ -51,7 +57,7 @@ describe('operational queue monitoring', () => {
     });
 
     const result = await runOperationalMonitoring();
-    expect(result).toEqual({ checks: 4, failures: 0 });
+    expect(result).toEqual({ checks: 6, failures: 0, database_available: true });
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'WEBHOOK_INBOX_EVENTS_FAILED' }));
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'WEBHOOK_INBOX_QUEUE_BACKLOG' }));
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'FINANCIAL_AUDIT_OUTBOX_QUEUE_BACKLOG' }));
@@ -64,9 +70,18 @@ describe('operational queue monitoring', () => {
     process.env.NOTIFICATION_OUTBOX_ENABLED = 'false';
     process.env.EMAIL_NOTIFICATION_OUTBOX_ENABLED = 'false';
     const result = await runOperationalMonitoring();
-    expect(result).toEqual({ checks: 0, failures: 0 });
+    expect(result).toEqual({ checks: 2, failures: 0, database_available: true });
     expect(getWebhookInboxHealth).not.toHaveBeenCalled();
     expect(getFinancialAuditOutboxHealth).not.toHaveBeenCalled();
+  });
+
+  test('alerts through the database-independent path when PostgreSQL is down', async () => {
+    sequelize.authenticate.mockRejectedValue(new Error('private database URL'));
+    const result = await runOperationalMonitoring();
+    expect(result).toEqual({ checks: 1, failures: 1, database_available: false });
+    expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({ event: 'DATABASE_UNAVAILABLE' }));
+    expect(getWebhookInboxHealth).not.toHaveBeenCalled();
+    expect(getOperationalExceptions).not.toHaveBeenCalled();
   });
 
   test('reports monitoring query failures without leaking the error message', async () => {
@@ -75,7 +90,7 @@ describe('operational queue monitoring', () => {
     process.env.NOTIFICATION_OUTBOX_ENABLED = 'false';
     process.env.EMAIL_NOTIFICATION_OUTBOX_ENABLED = 'false';
     const result = await runOperationalMonitoring();
-    expect(result).toEqual({ checks: 1, failures: 1 });
+    expect(result).toEqual({ checks: 2, failures: 1, database_available: true });
     expect(sendOperationalAlert).toHaveBeenCalledWith(expect.objectContaining({
       event: 'OPERATIONAL_MONITORING_CHECK_FAILED',
       errorCode: 'Error'
