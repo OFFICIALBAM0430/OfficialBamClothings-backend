@@ -88,6 +88,13 @@ describePostgres('PostgreSQL production-control integration', () => {
     expect(String(exported[0].audit_log_id)).toBe(String(audit.id));
     expect(exported[0].event_payload.action).toBe('INTEGRATION_TEST');
     expect(exported[0].status).toBe('PENDING');
+    await sequelize.query(
+      "UPDATE financial_audit_export_outbox SET status = 'FAILED', attempts = 12 WHERE audit_log_id = :id",
+      { replacements: { id: audit.id } }
+    );
+    const exportService = require('../../services/financial-audit-export.service');
+    await expect(exportService.retryFailedFinancialAuditExport({ auditLogId: String(audit.id) }))
+      .resolves.toEqual({ audit_log_id: String(audit.id), status: 'PENDING' });
 
     await expect(sequelize.query(
       'UPDATE financial_audit_logs SET outcome = :outcome WHERE id = :id',
