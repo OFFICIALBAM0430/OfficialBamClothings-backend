@@ -9,7 +9,7 @@ const createCouponSchema = Joi.object({
   min_subtotal_minor: Joi.number().integer().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
   max_discount_minor: Joi.number().integer().min(1).max(Number.MAX_SAFE_INTEGER).allow(null),
   starts_at: Joi.date().iso().allow(null),
-  expires_at: Joi.date().iso().greater(Joi.ref('starts_at')).allow(null),
+  expires_at: Joi.date().iso().when('starts_at', { is: Joi.exist(), then: Joi.date().greater(Joi.ref('starts_at')), otherwise: Joi.date() }).allow(null),
   usage_limit: Joi.number().integer().min(1).allow(null),
   per_user_limit: Joi.number().integer().min(1).max(100).default(1),
   is_active: Joi.boolean().default(true)
