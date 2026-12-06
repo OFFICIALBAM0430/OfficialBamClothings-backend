@@ -101,7 +101,9 @@ Keep `PAYSTACK_SUPPLIER_TRANSFERS_ENABLED=false` until every item above is compl
 - [ ] Confirm reverse-proxy trust configuration by checking observed client IPs in a controlled environment.
 - [ ] Confirm logs do not include authorization headers, OTPs, secrets, bank account numbers or raw provider payloads.
 - [ ] Configure `OPERATIONAL_ALERT_EMAIL` and enable `OPERATIONAL_ALERTS_ENABLED=true` only after verifying Brevo delivery to the operations owner.
-- [ ] Verify email alerts for webhook inbox worker failures and financial-audit, in-app-notification and customer-email outbox worker failures. Alerts are cooldown-limited per event type and exclude stack traces, customer data and secrets.
+- [ ] Verify email alerts for webhook inbox worker failures and financial-audit, in-app-notification and customer-email outbox worker failures.
+- [ ] Verify 60-second queue monitoring alerts for failed items and pending items older than five minutes; checks run only for workers whose feature flags are enabled.
+- [ ] Note: alert cooldown is process-local; for multi-instance deployments, configure a single dedicated monitoring worker or replace cooldown storage with a shared database-backed alert deduplication table.
 - [ ] Add threshold-based monitoring for failed webhook events, outbox queue age, payment review, unknown refund/transfer outcomes, and database errors; worker-failure email alerts alone do not cover these conditions.
 - [ ] Provision finance staff with the restricted `FINANCE_ADMIN` role through the controlled staff process; general `ADMIN` accounts cannot access refund or supplier payout routes.
 - [ ] Store `ADMIN_MFA_ENCRYPTION_KEY` in the production secret manager; finance administrators must enroll TOTP MFA and complete the ten-minute step-up flow before finance access is granted.
