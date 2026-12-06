@@ -63,3 +63,10 @@ ADMIN and SUPER_ADMIN can inspect a paginated, read-only audit history. Optional
 The audit log records successful admin operations involving refunds, supplier payout requests/approvals/rejections, supplier transfer initiation/finalization/reconciliation, supplier bank destination registration/verification/revocation, and manual order delivery confirmation. Both successful actions and failed attempts are recorded with the administrator, action, entity, outcome, timestamp, request IP and user-agent. Failure metadata uses a generic HTTP/internal error code and excludes raw exception messages.
 
 Metadata is allowlisted. OTPs, account numbers, recipient codes, transfer codes, API keys, raw provider payloads and customer bank details are never included. Audit rows are append-only: Sequelize model hooks reject row updates and deletes, and the API exposes no update/delete operation. Database-owner access can still alter records, so production deployments should restrict database credentials and consider external immutable log export. Audit writes are secondary best-effort writes; failures are logged by the server and must be monitored.
+
+
+## Webhook inbox operations
+
+`GET /api/v1/financial-reconciliation/admin/webhook-inbox`
+
+Returns Paystack and AfterShip event counts grouped by provider and processing status, the oldest pending/failed event with age and attempt count, and up to 20 recent failed event summaries. It does not expose webhook payloads, payment references, customer contact data or secrets. Events retry automatically with backoff up to the configured attempt limit; terminal failures require investigation against the provider dashboard and internal payment/shipment state before any manual recovery.
