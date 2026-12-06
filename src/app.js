@@ -45,6 +45,8 @@ const apiLimiter = createRateLimiter({
   prefix: 'api',
   message: 'Too many requests. Please try again later.'
 });
+// Keep the platform health check independent of database-backed API rate limiting.
+app.use('/api/v1/health', healthRoutes);
 app.use('/api', apiLimiter);
 app.get('/', (req, res) => {
   res.status(200).json({
@@ -52,7 +54,6 @@ app.get('/', (req, res) => {
     message: 'Welcome to OfficialBamClothings API'
   });
 });
-app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/admin/mfa', adminMfaRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
