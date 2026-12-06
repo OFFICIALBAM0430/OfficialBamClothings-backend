@@ -36,7 +36,9 @@ const quoteCart = async (userId, { shipping_address_id }) => sequelize.transacti
     where: { user_id: userId, status: 'ACTIVE' },
     include: [{ model: CartItem, as: 'items', include: [{ model: ProductVariant, as: 'variant', include: [{ model: Product, as: 'product' }] }] }],
     transaction,
-    lock: transaction.LOCK.UPDATE
+    // Lock only the carts row. Locking every joined row fails in PostgreSQL
+    // because the nested associations are LEFT OUTER JOINs.
+    lock: { level: transaction.LOCK.UPDATE, of: Cart }
   });
   if (!cart || !cart.items.length) throw httpError(400, 'Your cart is empty.');
   const address = await Address.findOne({ where: { id: shipping_address_id, user_id: userId }, transaction });
