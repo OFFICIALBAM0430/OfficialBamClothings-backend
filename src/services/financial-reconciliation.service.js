@@ -141,7 +141,7 @@ const getOperationalExceptions = async ({ now = new Date() } = {}) => {
           { status: 'INITIATING', updated_at: { [Op.lte]: new Date(currentTime.getTime() - 5 * 60 * 1000) } }
         ]
       },
-      attributes: ['id', 'order_id', 'status', 'updated_at'],
+      attributes: ['id', 'order_id', 'provider_reference', 'amount_minor', 'currency_code', 'status', 'updated_at'],
       order: [['updated_at', 'ASC']],
       limit: 100
     }),
@@ -181,6 +181,9 @@ const getOperationalExceptions = async ({ now = new Date() } = {}) => {
     type: 'PAYMENT',
     id: String(item.id),
     order_id: String(item.order_id),
+    provider_reference: item.provider_reference,
+    amount_minor: String(item.amount_minor),
+    currency_code: item.currency_code,
     status: item.status,
     age_minutes: ageMinutes(item.updated_at),
     severity: item.status === 'AMOUNT_MISMATCH' ? 'CRITICAL' : 'HIGH',
