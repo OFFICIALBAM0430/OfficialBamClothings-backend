@@ -102,7 +102,7 @@ Keep `PAYSTACK_SUPPLIER_TRANSFERS_ENABLED=false` until every item above is compl
 - [ ] Confirm logs do not include authorization headers, OTPs, secrets, bank account numbers or raw provider payloads.
 - [ ] Configure alerts for failed webhook events, outbox queue age, payment review, unknown refund/transfer outcomes, and database errors.
 - [ ] Provision finance staff with the restricted `FINANCE_ADMIN` role through the controlled staff process; general `ADMIN` accounts cannot access refund or supplier payout routes.
-- [ ] Enable MFA/step-up authentication through the identity provider or dedicated admin authentication layer before finance staff receive production access.
+- [ ] Store `ADMIN_MFA_ENCRYPTION_KEY` in the production secret manager; finance administrators must enroll TOTP MFA and complete the ten-minute step-up flow before finance access is granted.
 - [ ] Export financial audit records to a separately controlled append-only system for stronger tamper resistance.
 - [ ] Define backup, restore, incident response and key-rotation procedures.
 - [ ] Perform an external security assessment before processing significant customer volume.
