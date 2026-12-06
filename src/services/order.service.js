@@ -235,7 +235,7 @@ const customerOrderIncludes = [
   {
     model: require('../models').Payment,
     as: 'payments',
-    attributes: ['id', 'provider', 'amount_minor', 'currency_code', 'status', 'verified_at', 'created_at']
+    attributes: ['id', 'provider', 'amount_minor', 'currency_code', 'status', 'verified_at', 'createdAt']
   },
   {
     model: require('../models').Refund,
@@ -269,7 +269,7 @@ const listCustomerOrders = async ({ userId, page = 1, limit = 10 }) => {
       'id', 'order_number', 'currency_code', 'subtotal_minor', 'shipping_minor',
       'discount_minor', 'total_minor', 'order_status', 'payment_status',
       'fulfilment_status', 'reservation_expires_at', 'delivered_at',
-      'created_at', 'updated_at'
+      'created_at', 'updatedAt'
     ],
     include: customerOrderIncludes,
     distinct: true,
