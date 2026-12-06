@@ -240,14 +240,14 @@ const customerOrderIncludes = [
   {
     model: require('../models').Refund,
     as: 'refunds',
-    attributes: ['id', 'amount_minor', 'currency_code', 'reason', 'status', 'processed_at', 'completed_at', 'created_at']
+    attributes: ['id', 'amount_minor', 'currency_code', 'reason', 'status', 'processed_at', 'completed_at', 'createdAt']
   },
   {
     model: require('../models').Shipment,
     as: 'shipments',
     attributes: [
       'id', 'carrier_slug', 'carrier_name', 'tracking_number', 'tracking_url',
-      'status', 'estimated_delivery_at', 'delivered_at', 'last_event_at', 'created_at'
+      'status', 'estimated_delivery_at', 'delivered_at', 'last_event_at', 'createdAt'
     ],
     include: [{
       model: require('../models').ShipmentCheckpoint,
@@ -261,7 +261,7 @@ const customerOrderIncludes = [
 ];
 
 const listCustomerOrders = async ({ userId, page = 1, limit = 10 }) => {
-  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safePage = Math.min(100000, Math.max(1, Number.parseInt(page, 10) || 1));
   const safeLimit = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 10));
   const result = await Order.findAndCountAll({
     where: { user_id: userId },
@@ -269,11 +269,11 @@ const listCustomerOrders = async ({ userId, page = 1, limit = 10 }) => {
       'id', 'order_number', 'currency_code', 'subtotal_minor', 'shipping_minor',
       'discount_minor', 'total_minor', 'order_status', 'payment_status',
       'fulfilment_status', 'reservation_expires_at', 'delivered_at',
-      'created_at', 'updatedAt'
+      'createdAt', 'updatedAt'
     ],
     include: customerOrderIncludes,
     distinct: true,
-    order: [['created_at', 'DESC'], ['id', 'DESC']],
+    order: [['createdAt', 'DESC'], ['id', 'DESC']],
     limit: safeLimit,
     offset: (safePage - 1) * safeLimit
   });
@@ -290,7 +290,7 @@ const listCustomerOrders = async ({ userId, page = 1, limit = 10 }) => {
 };
 
 const getCustomerOrder = async ({ userId, orderId }) => {
-  if (typeof orderId !== 'string' || !/^\\d+$/.test(orderId) || /^0+$/.test(orderId)) {
+  if (typeof orderId !== 'string' || !/^\d+$/.test(orderId) || /^0+$/.test(orderId)) {
     throw fail(400, 'A valid order ID is required.');
   }
   const order = await Order.findOne({
@@ -300,7 +300,7 @@ const getCustomerOrder = async ({ userId, orderId }) => {
       'currency_code', 'subtotal_minor', 'shipping_minor', 'discount_minor',
       'total_minor', 'order_status', 'payment_status', 'fulfilment_status',
       'reservation_expires_at', 'delivered_at', 'return_window_ends_at',
-      'created_at', 'updated_at'
+      'createdAt', 'updatedAt'
     ],
     include: customerOrderIncludes
   });
