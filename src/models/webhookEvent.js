@@ -14,6 +14,7 @@ module.exports = sequelize.define('WebhookEvent', {
   attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   next_attempt_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   locked_until: { type: DataTypes.DATE, allowNull: true },
+  lock_token: { type: DataTypes.UUID, allowNull: true },
   last_error_code: { type: DataTypes.STRING(80), allowNull: true },
   received_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   processed_at: { type: DataTypes.DATE, allowNull: true }
