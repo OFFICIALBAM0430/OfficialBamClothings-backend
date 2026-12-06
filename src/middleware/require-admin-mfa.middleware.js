@@ -1,7 +1,7 @@
 'use strict';
 
 const { AuthSession } = require('../models');
-const { MFA_WINDOW_MS } = require('../services/admin-mfa.service');
+const MFA_WINDOW_MS = 10 * 60 * 1000;
 
 const requireRecentAdminMfa = async (req, res, next) => {
   try {
