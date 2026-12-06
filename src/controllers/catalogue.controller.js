@@ -72,6 +72,44 @@ const listProducts = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
+
+const listAdminProducts = async (req, res, next) => {
+  try {
+    const { page, limit, category, collection_type, featured, search } = req.catalogueQuery;
+    const where = {};
+    if (collection_type) where.collection_type = collection_type;
+    if (featured !== undefined) where.is_featured = featured;
+    if (search) where[Op.or] = [
+      { name: { [Op.iLike]: `%${search}%` } },
+      { slug: { [Op.iLike]: `%${search}%` } }
+    ];
+    const categoryInclude = {
+      model: Category,
+      as: 'category',
+      attributes: ['id', 'name', 'slug'],
+      required: false
+    };
+    if (category) categoryInclude.where = { slug: category };
+    const { rows, count } = await Product.findAndCountAll({
+      where,
+      include: [
+        categoryInclude,
+        { model: ProductVariant, as: 'variants', required: false },
+        { model: ProductImage, as: 'images', required: false }
+      ],
+      distinct: true,
+      order: [['created_at', 'DESC']],
+      limit,
+      offset: (page - 1) * limit
+    });
+    return res.status(200).json({
+      success: true,
+      data: rows,
+      pagination: { page, limit, total: count, pages: Math.ceil(count / limit) }
+    });
+  } catch (error) { return next(error); }
+};
+
 const getProduct = async (req, res, next) => {
   try {
     const product = await Product.findOne({
@@ -276,6 +314,7 @@ module.exports = {
   validateQuery,
   listCategories,
   listProducts,
+  listAdminProducts,
   getProduct,
   createCategory,
   updateCategory,
