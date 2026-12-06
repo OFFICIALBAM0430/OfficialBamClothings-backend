@@ -84,3 +84,10 @@ Finance administrators and super administrators can reconcile an uncertain payme
 - Every attempt is written to the financial audit log and then to the external audit export outbox when that migration is applied.
 
 Never generate a replacement reference for an `INITIATION_UNKNOWN` payment. Resolve the original provider reference first.
+
+
+## External audit archive recovery
+
+- `GET /api/v1/financial-reconciliation/admin/financial-audit-export` reports counts, oldest pending age and the latest failed audit log IDs with sanitized error codes.
+- `POST /api/v1/financial-reconciliation/admin/financial-audit-export/:auditLogId/retry` requeues only a FAILED export row. It resets the retry counter and records the administrator action in the financial audit log.
+- Both endpoints require FINANCE_ADMIN or SUPER_ADMIN and recent MFA. Fix the archive receiver/configuration before retrying; do not use repeated retries to hide a persistent receiver outage.
