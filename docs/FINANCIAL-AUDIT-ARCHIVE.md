@@ -21,6 +21,8 @@ The exporter sends one immutable JSON audit event per POST:
 - X-OBC-Payload-SHA256: SHA-256 digest of the exact raw request body.
 - Body: the immutable financial_audit_logs row as JSON.
 
+The exported audit row may contain staff/user identifiers, IP address, user-agent, action/entity metadata and outcome. Treat it as restricted personal/financial operational data: approve the lawful basis, retention period, access policy, cross-border location and processor agreement before enabling export. The sink must not be accessible from the public internet without authentication and must not be shared with general application operators.
+
 The receiver must:
 
 1. Verify the HMAC over the exact raw bytes before parsing or transforming JSON.
