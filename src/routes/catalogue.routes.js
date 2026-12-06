@@ -18,6 +18,7 @@ const validateParams = (schema) => (req, res, next) => {
 router.get('/categories', controller.listCategories);
 router.get('/products', controller.validateQuery(schemas.listQuerySchema), controller.listProducts);
 router.get('/products/:slug', controller.getProduct);
+router.get('/admin/products', ...adminOnly, controller.validateQuery(schemas.listQuerySchema), controller.listAdminProducts);
 
 router.post('/admin/categories', ...adminOnly, validate(schemas.categorySchema), controller.createCategory);
 router.patch('/admin/categories/:id', ...adminOnly, validateParams(schemas.idParams), validate(schemas.categoryUpdateSchema), controller.updateCategory);
