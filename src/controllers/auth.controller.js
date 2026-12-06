@@ -64,4 +64,36 @@ const logout = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { register, verifyEmail, resendVerification, login, googleSignIn, refresh, logout, logoutAll };
+
+const requestPasswordReset = async (req, res, next) => {
+  try {
+    await authService.requestPasswordReset(req.body.email);
+    return res.status(200).json({
+      success: true,
+      message: 'If an active account exists for that email, password reset instructions have been sent.'
+    });
+  } catch (error) { return next(error); }
+};
+const resetPassword = async (req, res, next) => {
+  try {
+    const result = await authService.resetPassword(req.body.token, req.body.password);
+    return res.status(200).json({ success: true, message: 'Password reset successfully. Sign in again.', data: result });
+  } catch (error) { return next(error); }
+};
+const changePassword = async (req, res, next) => {
+  try {
+    const result = await authService.changePassword(req.user.id, req.body.current_password, req.body.new_password);
+    return res.status(200).json({ success: true, message: 'Password changed. Please sign in again.', data: result });
+  } catch (error) { return next(error); }
+};
+const updateProfile = async (req, res, next) => {
+  try {
+    const result = await authService.updateProfile(req.user.id, req.body);
+    return res.status(200).json({ success: true, message: 'Profile updated.', data: result });
+  } catch (error) { return next(error); }
+};
+
+module.exports = {
+  register, verifyEmail, resendVerification, login, googleSignIn, refresh,
+  logout, logoutAll, requestPasswordReset, resetPassword, changePassword, updateProfile
+};
