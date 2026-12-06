@@ -131,6 +131,11 @@ const getEmailNotificationOutboxHealth = async () => {
   const oldestPending = await EmailNotificationOutbox.findOne({
     where: { status: 'PENDING' }, attributes: ['id', 'created_at'], order: [['created_at', 'ASC']]
   });
+  const staleProcessingWhere = { status: 'PROCESSING', next_attempt_at: { [Op.lte]: new Date() } };
+  const [staleProcessingCount, oldestStaleProcessing] = await Promise.all([
+    EmailNotificationOutbox.count({ where: staleProcessingWhere }),
+    EmailNotificationOutbox.findOne({ where: staleProcessingWhere, attributes: ['id', 'created_at'], order: [['created_at', 'ASC']] })
+  ]);
   const recentFailed = await EmailNotificationOutbox.findAll({
     where: { status: 'FAILED' }, attributes: ['id', 'type', 'attempts', 'last_error_code', 'created_at'],
     order: [['created_at', 'DESC']], limit: 20
@@ -139,6 +144,8 @@ const getEmailNotificationOutboxHealth = async () => {
     counts,
     oldest_pending_at: oldestPending ? oldestPending.created_at : null,
     oldest_pending_age_seconds: oldestPending ? Math.max(0, Math.floor((Date.now() - new Date(oldestPending.created_at).getTime()) / 1000)) : null,
+    stale_processing_count: staleProcessingCount,
+    oldest_stale_processing_age_seconds: oldestStaleProcessing ? Math.max(0, Math.floor((Date.now() - new Date(oldestStaleProcessing.created_at).getTime()) / 1000)) : null,
     recent_failed: recentFailed.map((row) => ({ id: row.id, type: row.type, attempts: row.attempts, last_error_code: row.last_error_code, created_at: row.created_at }))
   };
 };
