@@ -15,6 +15,7 @@ const InventoryMovement = require('./inventoryMovement');
 const StockReservation = require('./stockReservation');
 const EmailVerificationToken = require('./emailVerificationToken');
 const PasswordResetToken = require('./passwordResetToken');
+const WishlistItem = require('./wishlistItem');
 const AuthSession = require('./authSession');
 const AdminMfaCredential = require('./adminMfaCredential');
 const Cart = require('./cart');
@@ -45,7 +46,12 @@ const ShipmentCheckpoint = require('./shipmentCheckpoint');
 Role.hasMany(User, { foreignKey: 'role_id', as: 'users' });
 User.belongsTo(Role, { foreignKey: 'role_id', as: 'role' });
 User.hasMany(Address, { foreignKey: 'user_id', as: 'addresses' });
+User.hasMany(WishlistItem, { foreignKey: 'user_id', as: 'wishlistItems' });
+WishlistItem.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 Address.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+Product.hasMany(WishlistItem, { foreignKey: 'product_id', as: 'wishlistEntries' });
+WishlistItem.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
 
 // Category relationships
 Category.hasMany(Category, { foreignKey: 'parent_id', as: 'subcategories' });
@@ -195,6 +201,7 @@ module.exports = {
   StockReservation,
   EmailVerificationToken,
   PasswordResetToken,
+  WishlistItem,
   AuthSession,
   AdminMfaCredential,
   Cart,
