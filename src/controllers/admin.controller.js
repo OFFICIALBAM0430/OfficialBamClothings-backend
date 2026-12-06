@@ -1,6 +1,6 @@
-const { Op, literal } = require('sequelize');
+const { Op, literal, fn, col } = require('sequelize');
 const { sequelize } = require('../config/database');
-const { User, Role, Product, Supplier, Inventory, AuthSession } = require('../models');
+const { User, Role, Product, Supplier, Inventory, AuthSession, Order } = require('../models');
 
 const dashboard = async (req, res, next) => {
   try {
@@ -11,7 +11,10 @@ const dashboard = async (req, res, next) => {
       totalProducts,
       activeSuppliers,
       inventoryRecords,
-      lowStockRecords
+      lowStockRecords,
+      totalOrders,
+      pendingOrders,
+      paidRevenueByCurrency
     ] = await Promise.all([
       User.count(),
       User.count({ where: { status: 'ACTIVE' } }),
@@ -21,6 +24,14 @@ const dashboard = async (req, res, next) => {
       Inventory.count(),
       Inventory.count({
         where: literal('"quantity_on_hand" - "quantity_reserved" <= "reorder_level"')
+      }),
+      Order.count(),
+      Order.count({ where: { order_status: 'PENDING_PAYMENT' } }),
+      Order.findAll({
+        attributes: ['currency_code', [fn('SUM', col('total_minor')), 'total_minor']],
+        where: { payment_status: 'PAID' },
+        group: ['currency_code'],
+        raw: true
       })
     ]);
 
@@ -30,7 +41,9 @@ const dashboard = async (req, res, next) => {
         users: { total: totalUsers, active: activeUsers, pendingVerification: pendingUsers },
         products: { total: totalProducts },
         suppliers: { active: activeSuppliers },
-        inventory: { records: inventoryRecords, lowStockRecords }
+        inventory: { records: inventoryRecords, lowStockRecords },
+        orders: { total: totalOrders, pendingPayment: pendingOrders },
+        revenue: paidRevenueByCurrency.map((row) => ({ currency_code: row.currency_code, total_minor: Number(row.total_minor || 0) }))
       }
     });
   } catch (error) { return next(error); }
