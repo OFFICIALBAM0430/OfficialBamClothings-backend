@@ -36,4 +36,24 @@ const getCustomerOrder = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-module.exports = { createOrder, listCustomerOrders, getCustomerOrder };
+
+const listAdminOrders = async (req, res, next) => {
+  try {
+    const result = await service.listAdminOrders({
+      page: req.query.page,
+      limit: req.query.limit,
+      status: req.query.status,
+      paymentStatus: req.query.payment_status
+    });
+    return res.status(200).json({ success: true, data: result.orders, pagination: result.pagination });
+  } catch (error) { return next(error); }
+};
+
+const getAdminOrder = async (req, res, next) => {
+  try {
+    const order = await service.getAdminOrder({ orderId: req.params.orderId });
+    return res.status(200).json({ success: true, data: order });
+  } catch (error) { return next(error); }
+};
+
+module.exports = { createOrder, listCustomerOrders, getCustomerOrder, listAdminOrders, getAdminOrder };
