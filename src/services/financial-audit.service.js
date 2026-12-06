@@ -35,7 +35,7 @@ const recordFinancialAudit = async ({ req, action, entityType, entityId, outcome
   } catch (error) {
     // Never misreport a completed payment operation as failed because its
     // secondary audit write failed. Alert operations through server logging.
-    console.error('Financial audit log write failed:', error.message);
+    console.error('Financial audit log write failed:', error.name || 'AuditWriteError');
   }
 };
 
