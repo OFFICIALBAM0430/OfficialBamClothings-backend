@@ -162,3 +162,10 @@ The webhook inbox, PostgreSQL-backed shared rate limiting, database audit immuta
 - CI now provisions PostgreSQL 16, applies all migrations to a disposable database, then runs integration checks for webhook deduplication, concurrent shared rate-limit increments and audit-log immutability.
 
 These additions are committed but remain un-applied to any user database. Keep `WEBHOOK_INBOX_ENABLED=false` until the schema migration is run. The production rate-limit store is activated automatically only under `NODE_ENV=production`; therefore its migration must also be applied before deploying production traffic with this release.
+
+
+### Least-privilege finance access
+
+Migration `20261207190000-add-finance-admin-role.js` adds `FINANCE_ADMIN`. Refund and supplier payout/bank-destination routes now require `FINANCE_ADMIN` or `SUPER_ADMIN`; general `ADMIN` no longer has those privileges. Financial reconciliation read endpoints allow ADMIN, FINANCE_ADMIN and SUPER_ADMIN. FINANCE_ADMIN is excluded from general user administration, and the customer account-status endpoint cannot manage finance staff. The role is provisioned only through a controlled staff process.
+
+MFA/step-up authentication is not implemented by this role migration. It remains a production gate and must be supplied by the organization's identity provider or a dedicated admin authentication layer before finance staff receive production access.
