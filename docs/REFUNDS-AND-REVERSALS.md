@@ -51,3 +51,8 @@ If Paystack reports `processed` but local ledger finalization previously failed,
 
 ## Automated local finalization recovery
 The application starts a background recovery job with the API process. Every five minutes it selects up to 25 refunds whose local status is `PROCESSING` and whose stored Paystack provider status is `processed`, oldest update first. It retries only the local idempotent ledger-finalization operation using the original refund record. It never calls Paystack's refund-creation endpoint and never creates a new provider refund. Failed items remain pending for a later attempt and are logged for operational monitoring. The batch is bounded and overlapping runs in the same process are skipped. Multiple application instances remain safe through the existing order-first database row locks and unique ledger journal references. This worker does not replace admin reconciliation for ambiguous provider statuses, and it does not resolve an insufficient source balance by inventing funds; the underlying ledger discrepancy must be investigated.
+
+
+## Access control
+
+Refund request and reconciliation routes require `FINANCE_ADMIN` or `SUPER_ADMIN`. General `ADMIN` accounts cannot initiate or reconcile refunds.
