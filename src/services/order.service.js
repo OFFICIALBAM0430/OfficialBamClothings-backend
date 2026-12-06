@@ -370,7 +370,7 @@ const getAdminOrder = async ({ orderId }) => {
 
 
 const markOrderProcessing = async ({ orderId, adminUserId }) => {
-  if (typeof orderId !== 'string' || !/^\\d+$/.test(orderId) || /^0+$/.test(orderId)) {
+  if (typeof orderId !== 'string' || !orderId.length || !Array.from(orderId).every((character) => character >= '0' && character <= '9') || /^0+$/.test(orderId)) {
     throw fail(400, 'A valid order ID is required.');
   }
   return sequelize.transaction(async (transaction) => {
