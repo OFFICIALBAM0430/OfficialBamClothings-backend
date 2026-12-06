@@ -36,7 +36,7 @@ const listCategories = async (req, res, next) => {
 
 const listProducts = async (req, res, next) => {
   try {
-    const { page, limit, category, collection_type, featured, search } = req.catalogueQuery;
+    const { page, limit, category, collection_type, featured, search, sort = 'NEWEST' } = req.catalogueQuery;
     const where = { status: 'ACTIVE' };
     if (collection_type) where.collection_type = collection_type;
     if (featured !== undefined) where.is_featured = featured;
@@ -60,7 +60,7 @@ const listProducts = async (req, res, next) => {
         { model: ProductImage, as: 'images', required: false }
       ],
       distinct: true,
-      order: [['created_at', 'DESC']],
+      order: sort === 'PRICE_ASC' ? [[{ model: ProductVariant, as: 'variants' }, 'price_minor', 'ASC']] : sort === 'PRICE_DESC' ? [[{ model: ProductVariant, as: 'variants' }, 'price_minor', 'DESC']] : sort === 'NAME_ASC' ? [['name', 'ASC']] : [['created_at', 'DESC']],
       limit,
       offset: (page - 1) * limit
     });
