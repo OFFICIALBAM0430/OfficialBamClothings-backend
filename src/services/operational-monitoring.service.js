@@ -72,7 +72,7 @@ const runOperationalMonitoring = async () => {
   if (process.env.EMAIL_NOTIFICATION_OUTBOX_ENABLED === 'true') {
     checks.push((async () => {
       const health = await getEmailNotificationOutboxHealth();
-      await inspectQueue({ name: 'EMAIL_NOTIFICATION_OUTBOX', pendingCount: health.counts.PENDING, failedCount: health.counts.FAILED, pendingAge: health.oldest_pending_age_seconds });
+      await inspectQueue({ name: 'EMAIL_NOTIFICATION_OUTBOX', pendingCount: health.counts.PENDING + Number(health.stale_processing_count || 0), failedCount: health.counts.FAILED, pendingAge: Math.max(Number(health.oldest_pending_age_seconds || 0), Number(health.oldest_stale_processing_age_seconds || 0)) });
     })());
   }
 
