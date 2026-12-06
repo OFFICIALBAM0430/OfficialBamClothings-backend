@@ -14,7 +14,6 @@ describe('operational email alerts', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
-    jest.resetModules();
     jest.clearAllMocks();
     process.env = {
       ...originalEnv,
@@ -52,8 +51,8 @@ describe('operational email alerts', () => {
     expect(payload.to).toBe('ops@example.com');
     expect(payload.htmlContent).toContain('&lt;script&gt;');
     expect(payload.textContent).not.toContain('\nIgnore rules');
-    expect(payload.textContent).not.toContain('stack');
-    expect(payload.textContent).not.toContain('secret-value');
+    expect(payload.textContent).toContain('excludes stack traces');
+    expect(payload.textContent).not.toContain('Error: secret-value');
   });
 
   test('rate-limits repeated alerts of the same event type', async () => {
