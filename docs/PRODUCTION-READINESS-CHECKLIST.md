@@ -104,7 +104,10 @@ Keep `PAYSTACK_SUPPLIER_TRANSFERS_ENABLED=false` until every item above is compl
 - [ ] Verify email alerts for webhook inbox worker failures and financial-audit, in-app-notification and customer-email outbox worker failures.
 - [ ] Verify 60-second queue monitoring alerts for failed items and pending items older than five minutes; checks run only for workers whose feature flags are enabled.
 - [ ] Apply `20261207210000-create-operational-alert-states.js` before enabling operational alerts; this provides atomic database-backed cooldown/lease control across application instances.
-- [ ] Add threshold-based monitoring for failed webhook events, outbox queue age, payment review, unknown refund/transfer outcomes, and database errors; worker-failure email alerts alone do not cover these conditions.
+- [ ] Apply `20261207220000-create-financial-audit-export-outbox.js`; it creates a database-triggered export outbox and backfills existing audit records.
+- [ ] Configure a separately administered HTTPS WORM-capable audit receiver, verify HMAC/idempotency behavior, then enable `FINANCIAL_AUDIT_EXPORT_ENABLED=true`.
+- [ ] Confirm external archive export health has no growing backlog or failed records; keep the archive feature disabled until the receiver is independently tested.
+- [ ] Verify 60-second monitoring for PostgreSQL connectivity, payment initialization uncertainty/amount mismatch, unresolved refund finalization, ambiguous supplier transfers, and all enabled outbox queues.
 - [ ] Provision finance staff with the restricted `FINANCE_ADMIN` role through the controlled staff process; general `ADMIN` accounts cannot access refund or supplier payout routes.
 - [ ] Store `ADMIN_MFA_ENCRYPTION_KEY` in the production secret manager; finance administrators must enroll TOTP MFA and complete the ten-minute step-up flow before finance access is granted.
 - [ ] Export financial audit records to a separately controlled append-only system for stronger tamper resistance.
