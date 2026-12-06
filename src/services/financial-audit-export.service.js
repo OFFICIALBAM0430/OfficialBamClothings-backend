@@ -128,7 +128,7 @@ const deliverFinancialAuditExport = async ({ limit = 25 } = {}) => {
 };
 
 const retryFailedFinancialAuditExport = async ({ auditLogId } = {}) => {
-  if (!/^\\d+$/.test(String(auditLogId || ''))) throw new Error('INVALID_AUDIT_LOG_ID');
+  if (!/^\d+$/.test(String(auditLogId || ''))) throw new Error('INVALID_AUDIT_LOG_ID');
   const existing = await sequelize.query(
     'SELECT status FROM financial_audit_export_outbox WHERE audit_log_id = :auditLogId',
     { replacements: { auditLogId: String(auditLogId) }, type: QueryTypes.SELECT }
@@ -136,11 +136,11 @@ const retryFailedFinancialAuditExport = async ({ auditLogId } = {}) => {
   if (!existing.length) throw Object.assign(new Error('Financial audit export record not found.'), { statusCode: 404 });
   if (existing[0].status !== 'FAILED') throw Object.assign(new Error('Only failed audit export records can be manually retried.'), { statusCode: 409 });
   const updated = await sequelize.query(
-    \`UPDATE financial_audit_export_outbox
+    `UPDATE financial_audit_export_outbox
      SET status = 'PENDING', attempts = 0, next_attempt_at = NOW(),
          locked_until = NULL, lock_token = NULL, last_error_code = NULL, updated_at = NOW()
      WHERE audit_log_id = :auditLogId AND status = 'FAILED'
-     RETURNING audit_log_id\`,
+     RETURNING audit_log_id`,
     { replacements: { auditLogId: String(auditLogId) }, type: QueryTypes.SELECT }
   );
   if (!updated.length) throw Object.assign(new Error('Audit export status changed; refresh the record before retrying.'), { statusCode: 409 });
