@@ -53,3 +53,8 @@ The creator cannot verify their own destination. A supplier can have only one pe
 ## Environment
 
 Uses the existing `PAYSTACK_SECRET_KEY`. Keep the secret in the hosting provider's secret manager or local untracked `.env`; never commit it.
+
+
+## Access control
+
+Bank destination administration requires `FINANCE_ADMIN` or `SUPER_ADMIN`. General `ADMIN` accounts cannot register, verify or revoke supplier bank destinations. The separate finance role does not bypass dual-control rules.
