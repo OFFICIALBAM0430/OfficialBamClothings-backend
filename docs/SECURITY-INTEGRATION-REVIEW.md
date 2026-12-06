@@ -35,7 +35,9 @@
 - The webhook backlog age calculation now measures PENDING/PROCESSING events only; failed items are reported separately.
 - Financial audit, in-app notification and Brevo email outboxes use transactional enqueue and retryable workers.
 - Queue monitoring reports failed items and pending work older than five minutes.
-- Monitoring checks PostgreSQL connectivity, uncertain payment states, refund finalization, supplier transfer exceptions and enabled outboxes.
+- Monitoring checks PostgreSQL connectivity, uncertain payment states, refund finalization, supplier transfer exceptions, expired email processing leases and enabled outboxes.
+- Finance administrators can reconcile an uncertain Paystack payment against its existing stored reference using a finance-role/MFA-protected endpoint; no replacement reference is created.
+- Finance administrators can requeue only FAILED external audit export rows after correcting the sink; the retry action itself is recorded in the financial audit log.
 - When PostgreSQL is unavailable, operational alerts can fall back to Brevo using process-local cooldown; normal alerts use shared PostgreSQL lease deduplication.
 - Operational alerting is disabled by default and must be enabled only after a verified sender and recipient are configured.
 
