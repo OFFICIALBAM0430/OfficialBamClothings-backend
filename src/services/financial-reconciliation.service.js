@@ -165,7 +165,7 @@ const getOperationalExceptions = async ({ now = new Date() } = {}) => {
         [Op.or]: [
           { status: 'TRANSFER_UNKNOWN' },
           {
-            status: { [Op.in]: ['TRANSFER_INITIATING', 'TRANSFER_FINALIZING', 'TRANSFER_PENDING'] },
+            status: { [Op.in]: ['TRANSFER_INITIATING', 'TRANSFER_FINALIZING', 'TRANSFER_PENDING', 'TRANSFER_OTP_REQUIRED'] },
             updated_at: { [Op.lte]: payoutCutoff }
           }
         ]
