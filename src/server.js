@@ -8,11 +8,13 @@ const { startFinancialAuditOutboxJob } = require('./jobs/financial-audit-outbox.
 const { startNotificationOutboxJob } = require('./jobs/notification-outbox.job');
 const { startEmailNotificationOutboxJob } = require('./jobs/email-notification-outbox.job');
 const { startWebhookInboxJob } = require('./jobs/webhook-inbox.job');
-const { startOperationalMonitoringJob } = require('./jobs/operational-monitoring.job');
+const { startOperationalMonitoringJob, runOperationalMonitoringJob } = require('./jobs/operational-monitoring.job');
 const { startFinancialAuditExportJob } = require('./jobs/financial-audit-export.job');
 const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
+    // Run one alert-capable connectivity check before startup fails on a database outage.
+    await runOperationalMonitoringJob();
     await connectDatabase();
     const server = app.listen(PORT, () => {
       console.log(
