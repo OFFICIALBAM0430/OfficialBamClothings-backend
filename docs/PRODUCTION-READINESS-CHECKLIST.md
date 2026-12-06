@@ -71,6 +71,7 @@ After successful migration and schema verification:
 - [ ] Replay the same signed webhook body and confirm it does not duplicate a ledger posting or state transition.
 - [ ] Verify the webhook inbox persists only allowlisted payload fields.
 - [ ] Confirm unknown payment initialization outcomes cannot create a second provider reference.
+- [ ] Verify finance-only POST /api/v1/financial-reconciliation/admin/payments/:reference/reconcile resolves the original provider reference and requires recent MFA.
 - [ ] Test invalid signatures, malformed JSON, delayed events and provider retry behavior.
 - [ ] Test refund and transfer events in test mode; verify signed event names override stale data status.
 - [ ] Confirm failed inbox events are visible to administrators and have an assigned recovery process.
@@ -109,7 +110,7 @@ Keep `PAYSTACK_SUPPLIER_TRANSFERS_ENABLED=false` until every item above is compl
 - [ ] Apply `20261207210000-create-operational-alert-states.js` before enabling operational alerts; this provides atomic database-backed cooldown/lease control across application instances.
 - [ ] Apply `20261207220000-create-financial-audit-export-outbox.js`; it creates a database-triggered export outbox and backfills existing audit records.
 - [ ] Configure a separately administered HTTPS WORM-capable audit receiver, verify HMAC/idempotency behavior, then enable `FINANCIAL_AUDIT_EXPORT_ENABLED=true`.
-- [ ] Confirm external archive export health has no growing backlog or failed records; keep the archive feature disabled until the receiver is independently tested.
+- [ ] Confirm external archive export health has no growing backlog or failed records; verify a FAILED row can be requeued by a finance administrator with MFA and an audit record; keep the archive feature disabled until the receiver is independently tested.
 - [ ] Verify 60-second monitoring for PostgreSQL connectivity, payment initialization uncertainty/amount mismatch, unresolved refund finalization, ambiguous supplier transfers, and all enabled outbox queues.
 - [ ] Provision finance staff with the restricted `FINANCE_ADMIN` role through the controlled staff process; general `ADMIN` accounts cannot access refund or supplier payout routes.
 - [ ] Store `ADMIN_MFA_ENCRYPTION_KEY` in the production secret manager; finance administrators must enroll TOTP MFA and complete the ten-minute step-up flow before finance access is granted.
