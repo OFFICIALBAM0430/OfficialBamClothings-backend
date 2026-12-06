@@ -20,5 +20,6 @@ router.get('/admin/summary', ...adminOnly, controller.summary);
 router.get('/admin/ledger-transactions', ...adminOnly, controller.transactions);
 router.get('/admin/exceptions', ...adminOnly, controller.exceptions);
 router.post('/admin/payments/:reference/reconcile', ...financeOnly, controller.reconcilePayment);
+router.post('/admin/financial-audit-export/:auditLogId/retry', ...financeOnly, controller.retryAuditExport);
 
 module.exports = router;
