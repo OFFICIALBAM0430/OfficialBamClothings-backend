@@ -368,4 +368,28 @@ const getAdminOrder = async ({ orderId }) => {
   return order;
 };
 
-module.exports = { createOrder, listCustomerOrders, getCustomerOrder, listAdminOrders, getAdminOrder };
+
+const markOrderProcessing = async ({ orderId, adminUserId }) => {
+  if (typeof orderId !== 'string' || !/^\\d+$/.test(orderId) || /^0+$/.test(orderId)) {
+    throw fail(400, 'A valid order ID is required.');
+  }
+  return sequelize.transaction(async (transaction) => {
+    const order = await Order.findByPk(orderId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!order) throw fail(404, 'Order not found.');
+    if (order.payment_status !== 'PAID') throw fail(409, 'Only fully paid orders can be marked as processing.');
+    if (order.order_status !== 'CONFIRMED') throw fail(409, 'Only confirmed orders can be marked as processing.');
+    const shipment = await require('../models').Shipment.findOne({ where: { order_id: order.id }, transaction });
+    if (shipment) throw fail(409, 'A shipment is already registered for this order.');
+    await order.update({ order_status: 'PROCESSING' }, { transaction });
+    await enqueueNotification({
+      transaction, userId: order.user_id, type: 'ORDER_PROCESSING',
+      title: 'We are preparing your order',
+      message: `Your order ${order.order_number} is now being prepared by our team.`,
+      data: { order_id: String(order.id), order_number: order.order_number },
+      dedupeKey: `order-processing:${order.id}`
+    });
+    return { id: order.id, order_number: order.order_number, order_status: order.order_status, payment_status: order.payment_status, fulfilment_status: order.fulfilment_status };
+  });
+};
+
+module.exports = { createOrder, listCustomerOrders, getCustomerOrder, listAdminOrders, getAdminOrder, markOrderProcessing };
