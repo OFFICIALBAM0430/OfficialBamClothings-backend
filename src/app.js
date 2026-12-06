@@ -6,6 +6,7 @@ const { parseTrustProxy } = require('./config/trust-proxy');
 const { createRateLimiter } = require('./middleware/rate-limit');
 const healthRoutes = require('./routes/health.routes');
 const authRoutes = require('./routes/auth.routes');
+const adminMfaRoutes = require('./routes/admin-mfa.routes');
 const supplierRoutes = require('./routes/supplier.routes');
 const inventoryRoutes = require('./routes/inventory.routes');
 const adminRoutes = require('./routes/admin.routes');
@@ -53,6 +54,7 @@ app.get('/', (req, res) => {
 });
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/admin/mfa', adminMfaRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/suppliers', supplierRoutes);
 app.use('/api/v1/inventory', inventoryRoutes);
