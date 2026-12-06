@@ -15,7 +15,11 @@ const LEASE_MS = 5 * 60 * 1000;
 const pick = (source, keys) => {
   const output = {};
   for (const key of keys) {
-    if (source && source[key] !== undefined && source[key] !== null) output[key] = source[key];
+    if (!source || source[key] === undefined || source[key] === null) continue;
+    const value = source[key];
+    if (typeof value === 'string') output[key] = value.slice(0, 1000);
+    else if (typeof value === 'number' && Number.isFinite(value)) output[key] = value;
+    else if (typeof value === 'boolean') output[key] = value;
   }
   return output;
 };
@@ -48,7 +52,8 @@ const sanitizeAfterShip = (event) => {
       'subtag_message', 'location', 'city', 'state', 'country_region'
     ]));
   }
-  return { event: String(event.event || '').slice(0, 100), ts: event.ts || null, msg: safeMsg };
+  const timestamp = typeof event.ts === 'string' || (typeof event.ts === 'number' && Number.isFinite(event.ts)) ? event.ts : null;
+  return { event: String(event.event || '').slice(0, 100), ts: timestamp, msg: safeMsg };
 };
 
 const normalizeEvent = (provider, event) => {
