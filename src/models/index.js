@@ -16,6 +16,8 @@ const StockReservation = require('./stockReservation');
 const EmailVerificationToken = require('./emailVerificationToken');
 const PasswordResetToken = require('./passwordResetToken');
 const WishlistItem = require('./wishlistItem');
+const Coupon = require('./coupon');
+const CouponRedemption = require('./couponRedemption');
 const AuthSession = require('./authSession');
 const AdminMfaCredential = require('./adminMfaCredential');
 const Cart = require('./cart');
@@ -202,6 +204,8 @@ module.exports = {
   EmailVerificationToken,
   PasswordResetToken,
   WishlistItem,
+  Coupon,
+  CouponRedemption,
   AuthSession,
   AdminMfaCredential,
   Cart,
