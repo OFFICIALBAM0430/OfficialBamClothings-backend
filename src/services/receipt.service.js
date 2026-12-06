@@ -14,13 +14,15 @@ const money = (minor, currency) => {
   return `${currency} ${(amount / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
-const pdfEscape = (value) => String(value ?? '')
-  .normalize('NFKD')
-  .replace(/[^\\x20-\\x7E]/g, '')
-  .replace(/\\\\/g, '\\\\\\')
-  .replace(/\\(/g, '\\\\(')
-  .replace(/\\)/g, '\\\\)')
-  .slice(0, 110);
+const pdfEscape = (value) => {
+  const printable = Array.from(String(value ?? '').normalize('NFKD'))
+    .filter((character) => {
+      const code = character.charCodeAt(0);
+      return code >= 32 && code <= 126;
+    })
+    .join('');
+  return printable.replaceAll('\\', '\\\\').replaceAll('(', '\\(').replaceAll(')', '\\)').slice(0, 110);
+};
 
 const buildPdf = (lines) => {
   const pageLines = [];
