@@ -1,0 +1,121 @@
+# Production Readiness Checklist
+
+This checklist is the release gate for OfficialBamClothings. Source code and CI passing do not mean production is ready until the database, provider dashboards, environment variables, operational ownership and finance controls are verified.
+
+## 1. Code and CI
+
+- [ ] Review the latest GitHub Actions run on the exact commit intended for deployment.
+- [ ] Confirm dependency audit reports zero known vulnerabilities.
+- [ ] Confirm Jest unit tests and PostgreSQL integration tests pass.
+- [ ] Confirm the disposable PostgreSQL job applies every pending migration successfully.
+- [ ] Review `docs/SECURITY-INTEGRATION-REVIEW.md` and this checklist.
+
+## 2. Database migration release
+
+- [ ] Confirm the production `DATABASE_URL` points to the intended PostgreSQL database.
+- [ ] Take a database backup and verify that restoration is possible.
+- [ ] Schedule a maintenance/release window and identify the rollback owner.
+- [ ] Deploy the reviewed code with all new worker flags disabled.
+- [ ] Run `npx sequelize-cli db:migrate` once against the intended database.
+- [ ] Verify `SequelizeMeta` records the expected migrations.
+- [ ] Verify webhook, rate-limit, audit, notification and email tables/indexes exist.
+- [ ] Verify the financial audit immutability trigger exists and blocks UPDATE/DELETE/TRUNCATE.
+- [ ] Verify all model checks and health endpoints after migration.
+
+Do not use `db:migrate:undo:all`. Do not manually reorder migration files. Use `docs/OUTBOX-DEPLOYMENT-CHECKLIST.md` for the exact outbox/webhook/rate-limit migration dependencies.
+
+## 3. Required production environment
+
+Configure values in the hosting provider's secret manager, not in GitHub source files:
+
+- [ ] `DATABASE_URL` — production PostgreSQL connection with SSL verification.
+- [ ] `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` — separate strong random secrets.
+- [ ] `RATE_LIMIT_KEY_SECRET` — strong random secret used to HMAC client keys.
+- [ ] `TRUST_PROXY` — exact trusted proxy configuration confirmed for the hosting topology; never blindly trust arbitrary forwarded headers.
+- [ ] `FRONTEND_URL` — exact production frontend origin.
+- [ ] Google OAuth Client ID restricted to approved frontend origins.
+- [ ] Brevo API key and verified sender.
+- [ ] Paystack secret key and webhook signing configuration.
+- [ ] AfterShip API key and webhook signing secret.
+- [ ] `PAYSTACK_SUPPORTED_CURRENCIES` limited to currencies actually supported by the configured Paystack account.
+
+Rotate any secret that has ever been committed, pasted into chat, exposed in logs, or shared outside the secret manager.
+
+## 4. Worker and transfer feature flags
+
+Initially keep all flags false:
+
+```env
+FINANCIAL_AUDIT_OUTBOX_ENABLED=false
+NOTIFICATION_OUTBOX_ENABLED=false
+EMAIL_NOTIFICATION_OUTBOX_ENABLED=false
+WEBHOOK_INBOX_ENABLED=false
+PAYSTACK_SUPPLIER_TRANSFERS_ENABLED=false
+```
+
+After successful migration and schema verification:
+
+- [ ] Enable the financial audit outbox worker and verify queue delivery.
+- [ ] Enable the in-app notification outbox worker and verify customer notification delivery.
+- [ ] Enable the Brevo email outbox worker and verify a controlled test email.
+- [ ] Enable the webhook inbox and verify Paystack/AfterShip events are durably received and processed.
+- [ ] Confirm admin health endpoints show no growing pending queues or unexplained failures.
+- [ ] Keep supplier transfers disabled until the full transfer readiness checklist below is signed off.
+
+## 5. Payment and webhook verification
+
+- [ ] Use Paystack test mode to verify initialization, callback verification and signed `charge.success` processing.
+- [ ] Replay the same signed webhook body and confirm it does not duplicate a ledger posting or state transition.
+- [ ] Verify the webhook inbox persists only allowlisted payload fields.
+- [ ] Confirm unknown payment initialization outcomes cannot create a second provider reference.
+- [ ] Test invalid signatures, malformed JSON, delayed events and provider retry behavior.
+- [ ] Test refund and transfer events in test mode; verify signed event names override stale data status.
+- [ ] Confirm failed inbox events are visible to administrators and have an assigned recovery process.
+
+## 6. Inventory, orders and refunds
+
+- [ ] Run concurrent order creation and stock reservation tests against PostgreSQL.
+- [ ] Verify own inventory is allocated before supplier fulfilment where configured.
+- [ ] Verify reservation expiry releases held stock.
+- [ ] Verify duplicate checkout requests do not create duplicate orders or payment references.
+- [ ] Verify refund amount limits under concurrent refund requests.
+- [ ] Verify merchant release waits for delivery and the complete 48-hour return window.
+- [ ] Verify active/processed refunds block supplier payout initiation.
+
+## 7. Supplier payout safety
+
+- [ ] Confirm supplier bank destinations are independently registered and verified.
+- [ ] Confirm payout requester, approver, transfer initiator and OTP finalizer separation.
+- [ ] Confirm supplier payout is not possible before order delivery and 48-hour return window completion.
+- [ ] Confirm ambiguous Paystack transfer responses retain the reservation and require same-reference reconciliation.
+- [ ] Test transfer status webhooks and reversals in Paystack test mode.
+- [ ] Confirm finance staff have documented reconciliation and escalation procedures.
+- [ ] Obtain finance, legal and payment-provider approval before enabling real transfers.
+
+Keep `PAYSTACK_SUPPLIER_TRANSFERS_ENABLED=false` until every item above is complete. Customer checkout settlement to the company's Paystack settlement account is not regulated escrow. The internal ledger is not a segregated bank account or regulated escrow service.
+
+## 8. Security and operations
+
+- [ ] Verify production CORS allows only the approved frontend origin.
+- [ ] Verify global and authentication rate limits are shared across app instances using PostgreSQL.
+- [ ] Confirm reverse-proxy trust configuration by checking observed client IPs in a controlled environment.
+- [ ] Confirm logs do not include authorization headers, OTPs, secrets, bank account numbers or raw provider payloads.
+- [ ] Configure alerts for failed webhook events, outbox queue age, payment review, unknown refund/transfer outcomes, and database errors.
+- [ ] Restrict admin accounts, enable MFA/step-up authentication through the identity provider where available, and review finance-role access.
+- [ ] Export financial audit records to a separately controlled append-only system for stronger tamper resistance.
+- [ ] Define backup, restore, incident response and key-rotation procedures.
+- [ ] Perform an external security assessment before processing significant customer volume.
+
+## 9. Final go-live sign-off
+
+Record named owners and dates outside this repository for:
+
+- Engineering release approval
+- Database migration and restore approval
+- Finance reconciliation approval
+- Payment-provider test sign-off
+- Security review
+- Customer support and refund operations
+- Legal/regulatory review of funds flow and supplier payouts
+
+Do not treat a passing CI workflow as a substitute for these production checks.
