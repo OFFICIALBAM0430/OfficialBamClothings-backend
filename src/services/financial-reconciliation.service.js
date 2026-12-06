@@ -133,7 +133,18 @@ const getOperationalExceptions = async ({ now = new Date() } = {}) => {
   const refundCutoff = new Date(currentTime.getTime() - 10 * 60 * 1000);
   const payoutCutoff = new Date(currentTime.getTime() - 15 * 60 * 1000);
 
-  const [refunds, payouts] = await Promise.all([
+  const [payments, refunds, payouts] = await Promise.all([
+    Payment.findAll({
+      where: {
+        [Op.or]: [
+          { status: { [Op.in]: ['INITIATION_UNKNOWN', 'AMOUNT_MISMATCH'] } },
+          { status: 'INITIATING', updated_at: { [Op.lte]: new Date(currentTime.getTime() - 5 * 60 * 1000) } }
+        ]
+      },
+      attributes: ['id', 'order_id', 'status', 'updated_at'],
+      order: [['updated_at', 'ASC']],
+      limit: 100
+    }),
     Refund.findAll({
       where: {
         [Op.or]: [
@@ -166,6 +177,15 @@ const getOperationalExceptions = async ({ now = new Date() } = {}) => {
   ]);
 
   const ageMinutes = (value) => Math.max(0, Math.floor((currentTime.getTime() - new Date(value).getTime()) / 60000));
+  const paymentItems = payments.map((item) => ({
+    type: 'PAYMENT',
+    id: String(item.id),
+    order_id: String(item.order_id),
+    status: item.status,
+    age_minutes: ageMinutes(item.updated_at),
+    severity: item.status === 'AMOUNT_MISMATCH' ? 'CRITICAL' : 'HIGH',
+    updated_at: item.updated_at
+  }));
   const refundItems = refunds.map((item) => ({
     type: 'REFUND',
     id: String(item.id),
@@ -191,7 +211,7 @@ const getOperationalExceptions = async ({ now = new Date() } = {}) => {
     severity: item.status === 'TRANSFER_UNKNOWN' ? 'CRITICAL' : 'HIGH',
     updated_at: item.updated_at
   }));
-  const exceptions = [...refundItems, ...payoutItems]
+  const exceptions = [...paymentItems, ...refundItems, ...payoutItems]
     .sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at));
   return {
     generated_at: currentTime.toISOString(),
@@ -201,6 +221,7 @@ const getOperationalExceptions = async ({ now = new Date() } = {}) => {
     },
     counts: {
       total: exceptions.length,
+      payments: paymentItems.length,
       refunds: refundItems.length,
       supplier_payouts: payoutItems.length,
       critical: exceptions.filter((item) => item.severity === 'CRITICAL').length,
