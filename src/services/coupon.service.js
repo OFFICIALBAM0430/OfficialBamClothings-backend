@@ -1,7 +1,6 @@
 'use strict';
 
 const { Coupon, CouponRedemption, Cart, CartItem, ProductVariant } = require('../models');
-const { Op } = require('sequelize');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 const calculateCoupon = async ({ userId, code, subtotalMinor, currencyCode, transaction = null, lock = false }) => {
