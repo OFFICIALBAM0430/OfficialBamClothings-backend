@@ -15,7 +15,7 @@ const runRefundFinalizationRecovery = async () => {
     }
     return summary;
   } catch (error) {
-    console.error('Refund finalization recovery job failed:', error.message);
+    console.error('Refund finalization recovery job failed:', error.name || 'RefundRecoveryError');
     return { examined: 0, finalized: 0, failed: 0, error: true };
   } finally {
     isRunning = false;
