@@ -26,8 +26,8 @@ Run the normal Sequelize migration command so pending migrations are applied in 
 7. `20261207160000-create-webhook-events.js` creates the durable Paystack/AfterShip webhook inbox.
 8. `20261207170000-create-api-rate-limit-counters.js` creates shared, HMAC-keyed production rate-limit counters.
 9. `20261207180000-enforce-financial-audit-log-immutability.js` adds a PostgreSQL trigger preventing UPDATE, DELETE and TRUNCATE of financial audit records.
-10. `20261207190000-add-finance-admin-role.js
-9. `20261207200000-add-admin-authenticator-mfa.js`` adds the restricted `FINANCE_ADMIN` staff role.
+10. `20261207190000-add-finance-admin-role.js` adds the restricted `FINANCE_ADMIN` staff role.
+11. `20261207200000-add-admin-authenticator-mfa.js` creates encrypted authenticator credentials and session step-up timestamps.
 
 The repository also contains earlier identity, catalogue, inventory, checkout, shipping, refund, supplier payout, and Google sign-in migrations. Do not skip or manually reorder pending migrations. Sequelize will skip migrations already recorded in `SequelizeMeta`.
 
@@ -49,6 +49,7 @@ Verify the following tables and columns exist in the intended database:
 - `notification_preferences` with the unique `user_id` and `email_shipping_updates` preference
 - `webhook_events` with unique `(provider, event_key)` and status/retry/lease indexes
 - `api_rate_limit_counters` with hashed primary keys and reset-time index
+- `admin_mfa_credentials` with encrypted TOTP secrets and `auth_sessions.admin_mfa_verified_at`
 - `financial_audit_logs` append-only trigger and trigger function
 
 Verify all three outbox tables have their status/retry indexes and the preference table has its unique user constraint. Confirm the API can authenticate to the database and that the admin health endpoints return zero or expected counts:
