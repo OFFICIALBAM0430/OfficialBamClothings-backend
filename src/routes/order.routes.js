@@ -1,9 +1,11 @@
 const express = require('express');
 const controller = require('../controllers/order.controller');
-const { authenticate } = require('../middleware/auth.middleware');
+const { authenticate, authorize } = require('../middleware/auth.middleware');
 const validate = require('../middleware/validate.middleware');
 const schema = require('../validators/order.validator');
 const router = express.Router();
+router.get('/admin', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), controller.listAdminOrders);
+router.get('/admin/:orderId', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), controller.getAdminOrder);
 router.get('/', authenticate, controller.listCustomerOrders);
 router.get('/:orderId', authenticate, controller.getCustomerOrder);
 router.post('/', authenticate, validate(schema), controller.createOrder);
