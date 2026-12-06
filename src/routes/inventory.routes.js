@@ -12,6 +12,7 @@ const router = express.Router();
 router.use(authenticate, authorize('ADMIN', 'SUPER_ADMIN'));
 
 router.get('/', controller.listInventory);
+router.get('/locations', controller.listLocations);
 router.post('/receive', validate(receiveStockSchema), controller.receiveStock);
 router.patch('/:inventoryId/adjust', validate(adjustStockSchema), controller.adjustStock);
 router.post('/reservations', validate(reserveStockSchema), controller.reserveStock);
