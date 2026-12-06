@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const { AdminMfaCredential, AuthSession, User, Role } = require('../models');
 
 const PERIOD_SECONDS = 30;
@@ -103,8 +104,13 @@ const requireFinanceUser = async (userId) => {
   return user;
 };
 
-const beginEnrollment = async (userId) => {
-  await requireFinanceUser(userId);
+const beginEnrollment = async (userId, currentPassword) => {
+  const user = await requireFinanceUser(userId);
+  if (!user.password_hash || !await bcrypt.compare(currentPassword, user.password_hash)) {
+    const error = new Error('Current password verification failed.');
+    error.statusCode = 401;
+    throw error;
+  }
   const existing = await AdminMfaCredential.findOne({ where: { user_id: userId } });
   if (existing?.enabled_at) {
     const error = new Error('Authenticator MFA is already enabled. Contact a super administrator for a supervised reset.');
