@@ -14,6 +14,7 @@ const Inventory = require('./inventory');
 const InventoryMovement = require('./inventoryMovement');
 const StockReservation = require('./stockReservation');
 const EmailVerificationToken = require('./emailVerificationToken');
+const PasswordResetToken = require('./passwordResetToken');
 const AuthSession = require('./authSession');
 const AdminMfaCredential = require('./adminMfaCredential');
 const Cart = require('./cart');
@@ -193,6 +194,7 @@ module.exports = {
   InventoryMovement,
   StockReservation,
   EmailVerificationToken,
+  PasswordResetToken,
   AuthSession,
   AdminMfaCredential,
   Cart,
