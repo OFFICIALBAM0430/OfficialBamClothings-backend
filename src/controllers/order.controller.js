@@ -14,4 +14,26 @@ const createOrder = async (req, res, next) => {
     });
   } catch (error) { return next(error); }
 };
-module.exports = { createOrder };
+
+const listCustomerOrders = async (req, res, next) => {
+  try {
+    const result = await service.listCustomerOrders({
+      userId: req.user.id,
+      page: req.query.page,
+      limit: req.query.limit
+    });
+    return res.status(200).json({ success: true, data: result.orders, pagination: result.pagination });
+  } catch (error) { return next(error); }
+};
+
+const getCustomerOrder = async (req, res, next) => {
+  try {
+    const order = await service.getCustomerOrder({
+      userId: req.user.id,
+      orderId: req.params.orderId
+    });
+    return res.status(200).json({ success: true, data: order });
+  } catch (error) { return next(error); }
+};
+
+module.exports = { createOrder, listCustomerOrders, getCustomerOrder };
