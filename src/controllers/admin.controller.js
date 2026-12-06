@@ -103,7 +103,7 @@ const updateUserStatus = async (req, res, next) => {
       await transaction.rollback();
       return res.status(400).json({ success: false, message: 'You cannot change your own account status here.' });
     }
-    if (user.role && ['ADMIN', 'SUPER_ADMIN'].includes(user.role.name)) {
+    if (user.role && ['ADMIN', 'FINANCE_ADMIN', 'SUPER_ADMIN'].includes(user.role.name)) {
       await transaction.rollback();
       return res.status(403).json({ success: false, message: 'Admin accounts cannot be managed through customer account controls.' });
     }
