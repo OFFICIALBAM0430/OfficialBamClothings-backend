@@ -26,6 +26,7 @@ Run the normal Sequelize migration command so pending migrations are applied in 
 7. `20261207160000-create-webhook-events.js` creates the durable Paystack/AfterShip webhook inbox.
 8. `20261207170000-create-api-rate-limit-counters.js` creates shared, HMAC-keyed production rate-limit counters.
 9. `20261207180000-enforce-financial-audit-log-immutability.js` adds a PostgreSQL trigger preventing UPDATE, DELETE and TRUNCATE of financial audit records.
+10. `20261207190000-add-finance-admin-role.js` adds the restricted `FINANCE_ADMIN` staff role.
 
 The repository also contains earlier identity, catalogue, inventory, checkout, shipping, refund, supplier payout, and Google sign-in migrations. Do not skip or manually reorder pending migrations. Sequelize will skip migrations already recorded in `SequelizeMeta`.
 
