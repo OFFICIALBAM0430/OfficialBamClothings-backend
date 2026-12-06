@@ -220,4 +220,92 @@ const createOrder = async ({ userId, shippingQuoteId, billingAddressId = null, i
   });
 };
 
-module.exports = { createOrder };
+
+
+const customerOrderIncludes = [
+  {
+    model: OrderItem,
+    as: 'items',
+    attributes: [
+      'id', 'product_name_snapshot', 'sku_snapshot', 'size_snapshot',
+      'color_snapshot', 'quantity', 'unit_price_minor', 'line_total_minor',
+      'fulfilment_source'
+    ]
+  },
+  {
+    model: require('../models').Payment,
+    as: 'payments',
+    attributes: ['id', 'provider', 'amount_minor', 'currency_code', 'status', 'verified_at', 'created_at']
+  },
+  {
+    model: require('../models').Refund,
+    as: 'refunds',
+    attributes: ['id', 'amount_minor', 'currency_code', 'reason', 'status', 'processed_at', 'completed_at', 'created_at']
+  },
+  {
+    model: require('../models').Shipment,
+    as: 'shipments',
+    attributes: [
+      'id', 'carrier_slug', 'carrier_name', 'tracking_number', 'tracking_url',
+      'status', 'estimated_delivery_at', 'delivered_at', 'last_event_at', 'created_at'
+    ],
+    include: [{
+      model: require('../models').ShipmentCheckpoint,
+      as: 'checkpoints',
+      attributes: [
+        'id', 'status', 'message', 'location', 'city', 'state',
+        'country_code', 'checkpoint_at'
+      ]
+    }]
+  }
+];
+
+const listCustomerOrders = async ({ userId, page = 1, limit = 10 }) => {
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 10));
+  const result = await Order.findAndCountAll({
+    where: { user_id: userId },
+    attributes: [
+      'id', 'order_number', 'currency_code', 'subtotal_minor', 'shipping_minor',
+      'discount_minor', 'total_minor', 'order_status', 'payment_status',
+      'fulfilment_status', 'reservation_expires_at', 'delivered_at',
+      'created_at', 'updated_at'
+    ],
+    include: customerOrderIncludes,
+    distinct: true,
+    order: [['created_at', 'DESC'], ['id', 'DESC']],
+    limit: safeLimit,
+    offset: (safePage - 1) * safeLimit
+  });
+
+  return {
+    orders: result.rows,
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      total: result.count,
+      total_pages: Math.ceil(result.count / safeLimit)
+    }
+  };
+};
+
+const getCustomerOrder = async ({ userId, orderId }) => {
+  if (typeof orderId !== 'string' || !/^\\d+$/.test(orderId) || /^0+$/.test(orderId)) {
+    throw fail(400, 'A valid order ID is required.');
+  }
+  const order = await Order.findOne({
+    where: { id: orderId, user_id: userId },
+    attributes: [
+      'id', 'order_number', 'shipping_address', 'billing_address',
+      'currency_code', 'subtotal_minor', 'shipping_minor', 'discount_minor',
+      'total_minor', 'order_status', 'payment_status', 'fulfilment_status',
+      'reservation_expires_at', 'delivered_at', 'return_window_ends_at',
+      'created_at', 'updated_at'
+    ],
+    include: customerOrderIncludes
+  });
+  if (!order) throw fail(404, 'Order not found.');
+  return order;
+};
+
+module.exports = { createOrder, listCustomerOrders, getCustomerOrder };
