@@ -129,7 +129,7 @@ describe('durable webhook inbox', () => {
   });
 
   test('retries failed events and leaves them visible for operations', async () => {
-    const event = { id: 'evt-f', provider: 'PAYSTACK', payload: { event: 'transfer.success', data: {} }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), attempts: 1, update: jest.fn() };
+    const event = { id: 'evt-f', provider: 'PAYSTACK', payload: { event: 'transfer.success', data: {} }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), lock_token: 'lease-token', attempts: 1, update: jest.fn() };
     WebhookEvent.findAll.mockResolvedValue([{ id: 'evt-f' }]);
     WebhookEvent.findByPk.mockResolvedValue(event);
     WebhookEvent.update.mockResolvedValue([1]);
