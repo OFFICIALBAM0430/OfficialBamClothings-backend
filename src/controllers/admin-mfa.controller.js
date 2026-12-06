@@ -4,7 +4,7 @@ const service = require('../services/admin-mfa.service');
 
 const begin = async (req, res, next) => {
   try {
-    const data = await service.beginEnrollment(req.user.id);
+    const data = await service.beginEnrollment(req.user.id, req.body.current_password);
     return res.status(200).json({
       success: true,
       message: 'Scan the authenticator URI or enter the secret manually. Confirm with a current code within 10 minutes.',
