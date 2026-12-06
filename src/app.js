@@ -25,6 +25,7 @@ const financialReconciliationRoutes = require('./routes/financial-reconciliation
 const supplierPayoutRoutes = require('./routes/supplier-payout.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const wishlistRoutes = require('./routes/wishlist.routes');
+const couponRoutes = require('./routes/coupon.routes');
 const app = express();
 const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
 if (trustProxy !== false) app.set('trust proxy', trustProxy);
@@ -65,6 +66,7 @@ app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/catalogue', catalogueRoutes);
 app.use('/api/v1/cart', cartRoutes);
 app.use('/api/v1/wishlist', wishlistRoutes);
+app.use('/api/v1/coupons', couponRoutes);
 app.use('/api/v1/addresses', addressRoutes);
 app.use('/api/v1/shipping', shippingRoutes);
 app.use('/api/v1/orders', orderRoutes);
