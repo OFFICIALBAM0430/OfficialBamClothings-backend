@@ -39,7 +39,8 @@ Do not point this setting at a normal mutable application endpoint or at the sam
 - Set the two sink secrets in the hosting secret manager, never in Git.
 - Test one controlled audit event in a non-production archive first.
 - Enable the worker and monitor financial_audit_export_outbox for PENDING, PROCESSING and FAILED counts.
-- Investigate FAILED events; never delete them to hide export gaps.
+- Investigate FAILED events; finance administrators can request a controlled retry using POST /api/v1/financial-reconciliation/admin/financial-audit-export/:auditLogId/retry after the sink issue is corrected. The retry itself is written to the financial audit log.
+- Never delete failed events to hide export gaps.
 - Rotate the HMAC secret with an agreed dual-key overlap procedure so the receiver can verify both keys during rotation.
 - Periodically compare the count and digest of application audit rows with archive receipts, and perform a restore/retrieval exercise.
 
