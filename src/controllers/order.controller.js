@@ -5,6 +5,7 @@ const createOrder = async (req, res, next) => {
       userId: req.user.id,
       shippingQuoteId: req.body.shipping_quote_id,
       billingAddressId: req.body.billing_address_id || null,
+      couponCode: req.body.coupon_code || null,
       idempotencyKey: req.get('Idempotency-Key')
     });
     return res.status(result.alreadyCreated ? 200 : 201).json({
