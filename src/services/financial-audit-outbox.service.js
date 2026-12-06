@@ -98,9 +98,9 @@ const deliverFinancialAuditOutbox = async ({ limit = 50, now = new Date() } = {}
           }, { transaction });
         });
       } catch (retryError) {
-        console.error('Financial audit outbox retry bookkeeping failed:', retryError.message);
+        console.error('Financial audit outbox retry bookkeeping failed:', retryError.name || 'RetryBookkeepingError');
       }
-      console.error('Financial audit outbox delivery failed:', candidate.id, error.message);
+      console.error('Financial audit outbox delivery failed:', candidate.id, error.name || 'AuditDeliveryError');
       results.push({ id: candidate.id, delivered: false });
     }
   }
