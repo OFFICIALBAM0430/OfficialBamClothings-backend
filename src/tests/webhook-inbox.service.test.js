@@ -93,7 +93,7 @@ describe('durable webhook inbox', () => {
     const claimed = { id: 'evt-2', provider: 'PAYSTACK', payload: {
       event: 'transfer.reversed',
       data: { reference: 'ref-2', amount: 1000, currency: 'NGN', status: 'success' }
-    }, attempts: 1, update: jest.fn() };
+    }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), attempts: 1, update: jest.fn() };
     WebhookEvent.findByPk.mockResolvedValue(claimed);
     WebhookEvent.update.mockResolvedValue([1]);
     transfers.handleProviderTransferEvent.mockResolvedValue({});
@@ -104,8 +104,8 @@ describe('durable webhook inbox', () => {
   });
 
   test('dispatches refund and payment events to their existing domain services', async () => {
-    const refund = { id: 'evt-r', provider: 'PAYSTACK', payload: { event: 'refund.processed', data: { reference: 'rf-1' } }, attempts: 1, update: jest.fn() };
-    const charge = { id: 'evt-c', provider: 'PAYSTACK', payload: { event: 'charge.success', data: { reference: 'pay-1' } }, attempts: 1, update: jest.fn() };
+    const refund = { id: 'evt-r', provider: 'PAYSTACK', payload: { event: 'refund.processed', data: { reference: 'rf-1' } }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), attempts: 1, update: jest.fn() };
+    const charge = { id: 'evt-c', provider: 'PAYSTACK', payload: { event: 'charge.success', data: { reference: 'pay-1' } }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), attempts: 1, update: jest.fn() };
     WebhookEvent.findAll.mockResolvedValue([{ id: 'evt-r' }, { id: 'evt-c' }]);
     WebhookEvent.findByPk.mockResolvedValueOnce(refund).mockResolvedValueOnce(charge);
     WebhookEvent.update.mockResolvedValue([1]);
@@ -118,7 +118,7 @@ describe('durable webhook inbox', () => {
   });
 
   test('dispatches AfterShip tracking events to shipment service', async () => {
-    const event = { id: 'evt-a', provider: 'AFTERSHIP', payload: { event: 'tracking_update', ts: 123, msg: { id: 'track-1' } }, attempts: 1, update: jest.fn() };
+    const event = { id: 'evt-a', provider: 'AFTERSHIP', payload: { event: 'tracking_update', ts: 123, msg: { id: 'track-1' } }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), attempts: 1, update: jest.fn() };
     WebhookEvent.findAll.mockResolvedValue([{ id: 'evt-a' }]);
     WebhookEvent.findByPk.mockResolvedValue(event);
     WebhookEvent.update.mockResolvedValue([1]);
@@ -129,7 +129,7 @@ describe('durable webhook inbox', () => {
   });
 
   test('retries failed events and leaves them visible for operations', async () => {
-    const event = { id: 'evt-f', provider: 'PAYSTACK', payload: { event: 'transfer.success', data: {} }, attempts: 1, update: jest.fn() };
+    const event = { id: 'evt-f', provider: 'PAYSTACK', payload: { event: 'transfer.success', data: {} }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), attempts: 1, update: jest.fn() };
     WebhookEvent.findAll.mockResolvedValue([{ id: 'evt-f' }]);
     WebhookEvent.findByPk.mockResolvedValue(event);
     WebhookEvent.update.mockResolvedValue([1]);
