@@ -29,7 +29,8 @@ const expectedModels = [
   'NotificationOutbox',
   'EmailNotificationOutbox',
   'NotificationPreference',
-  'WebhookEvent'
+  'WebhookEvent',
+  'AdminMfaCredential'
 ];
 
 const checkModels = async () => {
