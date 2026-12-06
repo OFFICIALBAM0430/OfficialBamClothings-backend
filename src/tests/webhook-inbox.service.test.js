@@ -104,7 +104,7 @@ describe('durable webhook inbox', () => {
   });
 
   test('dispatches refund and payment events to their existing domain services', async () => {
-    const refund = { id: 'evt-r', provider: 'PAYSTACK', payload: { event: 'refund.processed', data: { reference: 'rf-1' } }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), attempts: 1, update: jest.fn() };
+    const refund = { id: 'evt-r', provider: 'PAYSTACK', payload: { event: 'refund.processed', data: { reference: 'rf-1' } }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), lock_token: 'lease-token', attempts: 1, update: jest.fn() };
     const charge = { id: 'evt-c', provider: 'PAYSTACK', payload: { event: 'charge.success', data: { reference: 'pay-1' } }, status: 'PENDING', next_attempt_at: new Date(Date.now() - 1000), attempts: 1, update: jest.fn() };
     WebhookEvent.findAll.mockResolvedValue([{ id: 'evt-r' }, { id: 'evt-c' }]);
     WebhookEvent.findByPk.mockResolvedValueOnce(refund).mockResolvedValueOnce(charge);
