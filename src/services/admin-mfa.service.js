@@ -206,4 +206,11 @@ const getStatus = async (userId) => {
   return { enabled: Boolean(record?.enabled_at), enrollment_pending: Boolean(record && !record.enabled_at && record.pending_expires_at && new Date(record.pending_expires_at).getTime() > Date.now()) };
 };
 
-module.exports = { beginEnrollment, confirmEnrollment, verifyChallenge, getStatus, MFA_WINDOW_MS };
+module.exports = {
+  beginEnrollment,
+  confirmEnrollment,
+  verifyChallenge,
+  getStatus,
+  MFA_WINDOW_MS,
+  _testUtils: { base32, decodeBase32, hotp, matchingStep, encryptSecret, decryptSecret }
+};
