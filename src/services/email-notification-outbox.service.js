@@ -6,7 +6,7 @@ const { EmailNotificationOutbox, User, NotificationPreference } = require('../mo
 const { sendTransactionalEmail, escapeHtml } = require('../config/email');
 
 const EMAIL_EVENT_TYPES = new Set([
-  'ORDER_PLACED', 'ORDER_EXPIRED', 'PAYMENT_SUCCESS', 'REFUND_REQUESTED',
+  'ORDER_PLACED', 'ORDER_EXPIRED', 'PAYMENT_SUCCESS', 'ORDER_PROCESSING', 'REFUND_REQUESTED',
   'REFUND_PROCESSED', 'REFUND_FAILED', 'ORDER_SHIPPED', 'SHIPMENT_IN_TRANSIT',
   'SHIPMENT_OUT_FOR_DELIVERY', 'SHIPMENT_EXCEPTION', 'ORDER_DELIVERED'
 ]);
@@ -85,8 +85,14 @@ const deliverEmailNotificationOutbox = async ({ limit = 25, now = new Date() } =
 
       const orderId = claimed.data.order_id ? escapeHtml(String(claimed.data.order_id)) : null;
       const htmlContent = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#101F3D"><div style="max-width:600px;margin:auto;padding:24px"><h2>OfficialBamClothings</h2><h3>${escapeHtml(claimed.title)}</h3><p>Hello ${escapeHtml(claimed.name)},</p><p>${escapeHtml(claimed.message)}</p>${orderId ? `<p>Order reference: ${orderId}</p>` : ''}<p>Sign in to your account for more details.</p></div></body></html>`;
+      let attachment = [];
+      if (claimed.type === 'PAYMENT_SUCCESS' && claimed.data.order_id) {
+        const { createReceiptPdf } = require('./receipt.service');
+        const receipt = await createReceiptPdf({ orderId: claimed.data.order_id, userId: claimed.data.user_id || null });
+        attachment = [{ name: receipt.filename, content: receipt.buffer.toString('base64') }];
+      }
       await sendTransactionalEmail({
-        to: claimed.email, toName: claimed.name, subject: claimed.title, htmlContent,
+        to: claimed.email, toName: claimed.name, subject: claimed.title, htmlContent, attachment,
         textContent: `OfficialBamClothings — ${claimed.title}. ${claimed.message}${orderId ? ` Order reference: ${orderId}.` : ''}`,
         tags: ['customer-notification', claimed.type.toLowerCase().replace(/_/g, '-')]
       });
