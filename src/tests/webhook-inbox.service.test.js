@@ -25,15 +25,32 @@ jest.mock('../services/refund.service', () => ({ handleProviderRefundEvent: jest
 jest.mock('../services/paystack.service', () => ({ verifyAndRecordPayment: jest.fn() }));
 jest.mock('../services/shipment.service', () => ({ handleTrackingWebhook: jest.fn() }));
 
+const { Op } = require('sequelize');
 const { WebhookEvent } = require('../models');
 const transfers = require('../services/supplier-transfer.service');
 const refunds = require('../services/refund.service');
 const payments = require('../services/paystack.service');
 const shipments = require('../services/shipment.service');
-const { enqueueWebhookEvent, deliverWebhookEvents, normalizeEvent } = require('../services/webhook-inbox.service');
+const { enqueueWebhookEvent, deliverWebhookEvents, normalizeEvent, getWebhookInboxHealth } = require('../services/webhook-inbox.service');
 
 describe('durable webhook inbox', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  test('measures backlog age from pending and processing events, not old failed events', async () => {
+    WebhookEvent.findAll
+      .mockResolvedValueOnce([{ provider: 'PAYSTACK', status: 'FAILED', count: '4' }])
+      .mockResolvedValueOnce([{ id: 'failed-1', provider: 'PAYSTACK', event_type: 'charge.success', attempts: 12, last_error_code: 'Error', received_at: new Date() }]);
+    WebhookEvent.findOne.mockResolvedValue({
+      id: 'pending-1', provider: 'PAYSTACK', event_type: 'charge.success', status: 'PENDING',
+      received_at: new Date(Date.now() - 60_000), attempts: 1
+    });
+    const result = await getWebhookInboxHealth();
+    expect(WebhookEvent.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      where: { status: { [Op.in]: ['PENDING', 'PROCESSING'] } }
+    }));
+    expect(result.oldest_pending.status).toBe('PENDING');
+    expect(result.recent_failed).toHaveLength(1);
+  });
 
   test('stores only allowlisted Paystack fields and deduplicates exact provider payloads', async () => {
     const rawBody = Buffer.from(JSON.stringify({
