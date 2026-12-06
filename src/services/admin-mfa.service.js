@@ -105,6 +105,12 @@ const requireFinanceUser = async (userId) => {
 
 const beginEnrollment = async (userId) => {
   await requireFinanceUser(userId);
+  const existing = await AdminMfaCredential.findOne({ where: { user_id: userId } });
+  if (existing?.enabled_at) {
+    const error = new Error('Authenticator MFA is already enabled. Contact a super administrator for a supervised reset.');
+    error.statusCode = 409;
+    throw error;
+  }
   const secret = base32(crypto.randomBytes(20));
   const encrypted = encryptSecret(secret);
   const expires = new Date(Date.now() + ENROLLMENT_MINUTES * 60 * 1000);
