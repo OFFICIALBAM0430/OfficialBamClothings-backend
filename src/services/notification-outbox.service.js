@@ -89,9 +89,9 @@ const deliverNotificationOutbox = async ({ limit = 50, now = new Date() } = {}) 
           }, { transaction });
         });
       } catch (retryError) {
-        console.error('Notification outbox retry bookkeeping failed:', retryError.message);
+        console.error('Notification outbox retry bookkeeping failed:', retryError.name || 'RetryBookkeepingError');
       }
-      console.error('Notification outbox delivery failed:', candidate.id, error.message);
+      console.error('Notification outbox delivery failed:', candidate.id, error.name || 'NotificationDeliveryError');
       results.push({ id: candidate.id, delivered: false });
     }
   }
