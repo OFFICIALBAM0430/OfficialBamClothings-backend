@@ -57,7 +57,7 @@ Verify the following tables and columns exist in the intended database:
 - `financial_audit_export_outbox` with trigger `financial_audit_export_after_insert`
 - `financial_audit_logs` append-only trigger and trigger function
 
-Verify all three outbox tables have their status/retry indexes and the preference table has its unique user constraint. Confirm the API can authenticate to the database and that the admin health endpoints return zero or expected counts:
+Verify all outbox tables have their status/retry indexes and the preference table has its unique user constraint. Confirm the API can authenticate to the database and that the admin health endpoints return zero or expected counts:
 
 - `GET /api/v1/financial-reconciliation/admin/audit-outbox`
 - `GET /api/v1/financial-reconciliation/admin/notification-outbox`
