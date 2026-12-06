@@ -148,3 +148,17 @@ Do not enable a worker before its tables and indexes exist. Do not run migration
 ## Review limitations
 
 This review inspected source code and CI results. It did not execute authenticated penetration tests, test against a live Paystack/AfterShip account, inspect hosting secrets or provider dashboards, validate production database constraints, or assess legal/regulatory compliance. Those checks remain separate pre-launch requirements.
+
+
+## Follow-up implementation (6 December 2026)
+
+The webhook inbox, PostgreSQL-backed shared rate limiting, database audit immutability, and a disposable-PostgreSQL CI job were added after the initial review:
+
+- `WEBHOOK_INBOX_ENABLED=false` keeps the inbox worker off until the webhook inbox migration is applied. When enabled, signature-verified Paystack and AfterShip events are minimized, durably stored, deduplicated by exact raw-body hash, and processed asynchronously with row locks, leases and retries.
+- `GET /api/v1/financial-reconciliation/admin/webhook-inbox` reports provider/status counts and the oldest pending event.
+- Production rate-limit counters are stored in PostgreSQL using HMAC-hashed client keys. Development/test continue to use the in-memory store.
+- `RATE_LIMIT_KEY_SECRET` and hosting-specific `TRUST_PROXY` configuration are required production setup items.
+- Migration `20261207180000-enforce-financial-audit-log-immutability.js` blocks ordinary SQL UPDATE, DELETE and TRUNCATE statements on financial audit logs.
+- CI now provisions PostgreSQL 16, applies all migrations to a disposable database, then runs integration checks for webhook deduplication, concurrent shared rate-limit increments and audit-log immutability.
+
+These additions are committed but remain un-applied to any user database. Keep `WEBHOOK_INBOX_ENABLED=false` until the schema migration is run. The production rate-limit store is activated automatically only under `NODE_ENV=production`; therefore its migration must also be applied before deploying production traffic with this release.
