@@ -10,6 +10,7 @@ module.exports = sequelize.define('Order', {
   subtotal_minor: { type: DataTypes.BIGINT, allowNull: false },
   shipping_minor: { type: DataTypes.BIGINT, allowNull: false, defaultValue: 0 },
   discount_minor: { type: DataTypes.BIGINT, allowNull: false, defaultValue: 0 },
+  coupon_code: { type: DataTypes.STRING(40), allowNull: true },
   total_minor: { type: DataTypes.BIGINT, allowNull: false },
   order_status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: 'PENDING_PAYMENT' },
   payment_status: { type: DataTypes.STRING(30), allowNull: false, defaultValue: 'UNPAID' },
