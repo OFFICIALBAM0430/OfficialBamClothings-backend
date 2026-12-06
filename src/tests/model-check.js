@@ -68,7 +68,11 @@ const checkModels = async () => {
       [models.User, 'emailNotificationOutboxEvents'],
       [models.EmailNotificationOutbox, 'user'],
       [models.User, 'notificationPreferences'],
-      [models.NotificationPreference, 'user']
+      [models.NotificationPreference, 'user'],
+      [models.User, 'adminMfaCredential'],
+      [models.AdminMfaCredential, 'user'],
+      [models.User, 'authSessions'],
+      [models.AuthSession, 'user']
     ];
 
     const missingAssociations = associationChecks
