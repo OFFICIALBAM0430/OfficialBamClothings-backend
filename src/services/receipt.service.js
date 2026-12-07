@@ -59,7 +59,8 @@ const buildPdf = (lines) => {
   text(lines[7],375,742,7.2);
   text('Payment status: PAID',375,729,7.5,true,'0.02 0.48 0.25');
   const logoBytes = Buffer.from(fs.readFileSync(path.join(__dirname,'../assets/officialbam-logo.jpg.base64'),'utf8').trim(),'base64');
-  ops.push('q 54 0 0 73 505 744 cm /Logo Do Q');
+  // Keep the header clear; the raster logo is temporarily omitted until its original proportions are embedded correctly.
+  text('OFFICIALBAMCLOTHINGS', 445, 780, 6.5, true, navy);
   rule(38,718,557,718,gold,1.2);
 
   rect(0,686,245,16,navy);
