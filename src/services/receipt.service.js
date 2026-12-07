@@ -101,10 +101,12 @@ const buildPdf = (lines) => {
     text(value,470,ty,label==='TOTAL PAID'?10:8,true,label==='TOTAL PAID'?navy:'0.12 0.15 0.20');
     ty-=20;
   });
-  ops.push('0.02 0.48 0.25 RG 2 w 462 300 62 62 re S');
-  ops.push('0.02 0.48 0.25 RG 1 w 467 305 52 52 re S');
-  text('PAID',475,326,13,true,'0.02 0.48 0.25');
-  text('VERIFIED',473,314,6,true,'0.02 0.48 0.25');
+  // Clean, formal payment mark: a simple rectangular seal, not a decorative or animated-looking graphic.
+  rect(450,300,105,42,'0.91 0.96 0.92');
+  ops.push('0.08 0.38 0.22 RG 1.2 w 450 300 105 42 re S');
+  rect(450,300,4,42,'0.08 0.38 0.22');
+  text('PAID',466,324,15,true,'0.08 0.38 0.22');
+  text('PAYMENT RECEIVED',466,311,6.5,true,'0.08 0.38 0.22');
   rule(38,105,557,105,gold,0.8);
   text('Thank you for your business!',38,85,11,true,navy);
   text('OfficialBamClothings Limited | Online and Offline Store',38,69,7.2);
