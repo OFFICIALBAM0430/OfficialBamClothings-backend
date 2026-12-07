@@ -5,6 +5,8 @@ const { Order, OrderItem, Payment, User } = require('../models');
 const BUSINESS = {
   name: 'OfficialBamClothings Limited',
   cac: 'RC: 7008924',
+  phone: '07062887965, 07055008003',
+  email: 'balogunmoses98@gmail.com',
   address: '3, Abiodun Shobayo Street, Kogi-Ejigun, Ayetoro, Ogun State, Nigeria'
 };
 
@@ -24,6 +26,9 @@ const pdfEscape = (value) => {
   return printable.replaceAll('\\', '\\\\').replaceAll('(', '\\(').replaceAll(')', '\\)').slice(0, 110);
 };
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const buildPdf = (lines) => {
   const ops = [];
   const navy = '0.04 0.13 0.29';
@@ -41,62 +46,60 @@ const buildPdf = (lines) => {
     if(row)rows.push(row); return rows;
   };
 
-  // Branded letterhead, navy-and-gold styling, with a line-art interpretation of the supplied mark.
+  // Match the supplied invoice: business letterhead on the left, invoice details on the right.
   rect(0,824,595,18,navy);
-  text('OFFICIALBAMCLOTHINGS',38,792,19,true,navy);
-  text('ONLINE AND OFFLINE STORE',39,777,8,false,'0.48 0.51 0.56');
-  ops.push('0.66 0.67 0.69 RG 2.2 w 480 777 m 485 798 505 804 519 800 c 535 796 542 785 540 772 c 537 758 523 752 509 756 c 494 760 485 768 480 777 c S');
-  ops.push('0.66 0.67 0.69 RG 2.2 w 475 784 m 542 784 l 548 780 543 775 535 775 l 477 775 469 779 475 784 c S');
-  text('INVOICE',430,790,17,true,navy);
-  text('PAYMENT RECEIPT',430,775,7,true,gold);
-  rule(38,758,557,758,gold,1.4);
+  text(BUSINESS.name.toUpperCase(),38,792,15,true,navy);
+  text(BUSINESS.address,38,775,7.2);
+  text('Phone: '+BUSINESS.phone,38,762,7.2);
+  text('Email: '+BUSINESS.email,38,749,7.2,'0.12 0.15 0.20');
+  text(BUSINESS.cac,38,736,7.2);
+  text('Invoice',375,792,16,true,navy);
+  text('Order: '+lines[5].replace('Order number: ',''),375,770,8);
+  text(lines[6],375,755,7.2);
+  text(lines[7],375,742,7.2);
+  text('Payment status: PAID',375,729,7.5,true,'0.02 0.48 0.25');
+  const logoBytes = Buffer.from(fs.readFileSync(path.join(__dirname,'../assets/officialbam-logo.jpg.base64'),'utf8').trim(),'base64');
+  ops.push('q 54 0 0 73 505 744 cm /Logo Do Q');
+  rule(38,718,557,718,gold,1.2);
 
-  // The source lines contain the verified business, order, payment, customer and item data.
-  let y=738;
-  text(lines[0],38,y,10,true,navy); y-=15;
-  text(lines[1],38,y,8); y-=13;
-  wrap(lines[2],58).slice(0,2).forEach(s=>{text(s,38,y,8);y-=11;});
-  const meta=lines.slice(4,9);
-  text('Order / invoice details',365,738,8,true,navy);
-  meta.forEach((s,i)=>text(s,365,723-i*14,7.2,i===4,'0.15 0.18 0.23'));
-
-  rect(38,653,519,17,navy);
-  text('BILLED TO',46,658,8,true,'1 1 1');
-  text(lines[11]||'Customer',42,636,9,true);
-  let by=622;
-  lines.slice(12,15).filter(Boolean).forEach(s=>{wrap(s,94).slice(0,2).forEach(t=>{text(t,42,by,8);by-=11;});});
+  rect(0,686,245,16,navy);
+  text('Billed to',7,691,8,true,'1 1 1');
+  text(lines[11]||'Customer',7,670,9,true);
+  let billY=656;
+  lines.slice(12,15).filter(Boolean).forEach(s=>wrap(s,55).slice(0,2).forEach(t=>{text(t,7,billY,7.5);billY-=11;}));
 
   const itemStart=lines.indexOf('ITEMS');
   const itemLines=lines.slice(itemStart+2).filter(s=>s.includes('|'));
-  const tableTop=Math.min(by-10,570);
-  rect(38,tableTop-18,519,20,navy);
-  text('DESCRIPTION',45,tableTop-11,8,true,'1 1 1');
-  text('UNIT COST',340,tableTop-11,8,true,'1 1 1');
-  text('QTY',430,tableTop-11,8,true,'1 1 1');
-  text('AMOUNT',485,tableTop-11,8,true,'1 1 1');
+  const tableTop=560;
+  rect(0,tableTop-18,557,20,navy);
+  text('Description',7,tableTop-11,8,true,'1 1 1');
+  text('Unit cost',340,tableTop-11,8,true,'1 1 1');
+  text('Qty',430,tableTop-11,8,true,'1 1 1');
+  text('Amount',485,tableTop-11,8,true,'1 1 1');
   let iy=tableTop-36;
   itemLines.forEach((row,i)=>{
     const parts=row.split('|').map(v=>v.trim());
-    if(i%2===0)rect(38,iy-6,519,22,'0.95 0.96 0.97');
-    text(parts[0]||'',45,iy,7.2);
+    if(i%2===0)rect(0,iy-6,557,22,'0.95 0.96 0.97');
+    text(parts[0]||'',7,iy,7.2);
     text(parts[2]||'',340,iy,7.2);
     text(parts[1]||'',435,iy,8);
     text(parts[3]||'',485,iy,7.2);
     iy-=24;
   });
-  rule(38,iy+7,557,iy+7,'0.82 0.84 0.87',0.6);
+  rule(0,iy+7,557,iy+7,'0.82 0.84 0.87',0.6);
 
   const totals=lines.filter(s=>/^(Subtotal|Shipping|Discount|TOTAL PAID):/.test(s));
-  const noteY=Math.max(iy-25,260);
-  rect(38,noteY-19,320,17,navy);
-  text('SPECIAL NOTES AND INSTRUCTIONS',45,noteY-13,7.5,true,'1 1 1');
+  const noteY=Math.max(iy-26,260);
+  rect(0,noteY-19,365,17,navy);
+  text('Special notes and instructions',7,noteY-13,7.5,true,'1 1 1');
   [
-    'Thank you for your purchase. This document confirms successful payment',
-    'for the order listed above. Please retain this invoice for your records.',
-    'Contact OfficialBamClothings for assistance with your order.'
-  ].forEach((s,i)=>text(s,42,noteY-37-i*13,7.2));
+    'Please check your goods upon delivery and confirm the size, colour',
+    'and design against your order. For delivery enquiries, contact us',
+    'using the phone number or email shown in the company letterhead.',
+    'This invoice confirms payment received for the order above.'
+  ].forEach((s,i)=>text(s,7,noteY-37-i*13,7.2));
   let ty=noteY-4;
-  totals.forEach((s,i)=>{
+  totals.forEach((s)=>{
     const p=s.indexOf(':'); const label=s.slice(0,p); const value=s.slice(p+1).trim();
     if(label==='TOTAL PAID') rule(380,ty+10,557,ty+10,gold,1);
     text(label,380,ty,label==='TOTAL PAID'?10:8,true,label==='TOTAL PAID'?navy:'0.12 0.15 0.20');
@@ -108,25 +111,37 @@ const buildPdf = (lines) => {
   text('PAID',475,326,13,true,'0.02 0.48 0.25');
   text('VERIFIED',473,314,6,true,'0.02 0.48 0.25');
   rule(38,105,557,105,gold,0.8);
-  text('THANK YOU FOR YOUR BUSINESS!',38,85,11,true,navy);
-  text('OfficialBamClothings Limited | Premium fashion. Built for a global audience.',38,69,7.2);
-  text('This receipt is generated electronically and does not require a signature.',38,56,7);
+  text('Thank you for your business!',38,85,11,true,navy);
+  text('OfficialBamClothings Limited | Online and Offline Store',38,69,7.2);
+  text('This electronic invoice is your proof of successful payment.',38,56,7);
 
   const stream=ops.join('\n');
+  const imageObject=Buffer.concat([
+    Buffer.from('<< /Type /XObject /Subtype /Image /Width 170 /Height 230 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+logoBytes.length+' >>\nstream\n','ascii'),
+    logoBytes,Buffer.from('\nendstream','ascii')
+  ]);
+  const contentObject=Buffer.from('<< /Length '+Buffer.byteLength(stream,'ascii')+' >>\nstream\n'+stream+'\nendstream','ascii');
   const objects=[
-    null,'<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',
-    '<< /Length '+Buffer.byteLength(stream,'ascii')+' >>\nstream\n'+stream+'\nendstream'
+    null,
+    Buffer.from('<< /Type /Catalog /Pages 2 0 R >>','ascii'),
+    Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>','ascii'),
+    Buffer.from('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /XObject << /Logo 7 0 R >> >> /Contents 6 0 R >>','ascii'),
+    Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','ascii'),
+    Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>','ascii'),
+    contentObject,imageObject
   ];
-  let pdf='%PDF-1.4\n'; const offsets=[0];
-  for(let i=1;i<objects.length;i++){offsets[i]=Buffer.byteLength(pdf,'ascii');pdf+=i+' 0 obj\n'+objects[i]+'\nendobj\n';}
-  const xref=Buffer.byteLength(pdf,'ascii');
-  pdf+='xref\n0 '+objects.length+'\n0000000000 65535 f \n';
-  for(let i=1;i<objects.length;i++)pdf+=String(offsets[i]).padStart(10,'0')+' 00000 n \n';
-  pdf+='trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
-  return Buffer.from(pdf,'ascii');
+  let chunks=[Buffer.from('%PDF-1.4\n','ascii')],offsets=[0],length=chunks[0].length;
+  for(let i=1;i<objects.length;i++){
+    offsets[i]=length;
+    const head=Buffer.from(i+' 0 obj\n','ascii'),tail=Buffer.from('\nendobj\n','ascii');
+    chunks.push(head,objects[i],tail);length+=head.length+objects[i].length+tail.length;
+  }
+  const xrefOffset=length;
+  let xref='xref\n0 '+objects.length+'\n0000000000 65535 f \n';
+  for(let i=1;i<objects.length;i++)xref+=String(offsets[i]).padStart(10,'0')+' 00000 n \n';
+  xref+='trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+xrefOffset+'\n%%EOF';
+  chunks.push(Buffer.from(xref,'ascii'));
+  return Buffer.concat(chunks);
 };
 
 const createReceiptPdf = async ({ orderId, userId = null }) => {
