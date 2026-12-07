@@ -26,9 +26,6 @@ const pdfEscape = (value) => {
   return printable.replaceAll('\\', '\\\\').replaceAll('(', '\\(').replaceAll(')', '\\)').slice(0, 110);
 };
 
-const fs = require('node:fs');
-const path = require('node:path');
-
 const buildPdf = (lines) => {
   const ops = [];
   const navy = '0.04 0.13 0.29';
@@ -58,9 +55,6 @@ const buildPdf = (lines) => {
   text(lines[6],375,755,7.2);
   text(lines[7],375,742,7.2);
   text('Payment status: PAID',375,729,7.5,true,'0.02 0.48 0.25');
-  const logoBytes = Buffer.from(fs.readFileSync(path.join(__dirname,'../assets/officialbam-logo.jpg.base64'),'utf8').trim(),'base64');
-  // Keep the header clear; the raster logo is temporarily omitted until its original proportions are embedded correctly.
-  text('OFFICIALBAMCLOTHINGS', 445, 780, 6.5, true, navy);
   rule(38,718,557,718,gold,1.2);
 
   rect(0,686,245,16,navy);
@@ -117,19 +111,15 @@ const buildPdf = (lines) => {
   text('This electronic invoice is your proof of successful payment.',38,56,7);
 
   const stream=ops.join('\n');
-  const imageObject=Buffer.concat([
-    Buffer.from('<< /Type /XObject /Subtype /Image /Width 170 /Height 230 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+logoBytes.length+' >>\nstream\n','ascii'),
-    logoBytes,Buffer.from('\nendstream','ascii')
-  ]);
   const contentObject=Buffer.from('<< /Length '+Buffer.byteLength(stream,'ascii')+' >>\nstream\n'+stream+'\nendstream','ascii');
   const objects=[
     null,
     Buffer.from('<< /Type /Catalog /Pages 2 0 R >>','ascii'),
     Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>','ascii'),
-    Buffer.from('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /XObject << /Logo 7 0 R >> >> /Contents 6 0 R >>','ascii'),
+    Buffer.from('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>','ascii'),
     Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','ascii'),
     Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>','ascii'),
-    contentObject,imageObject
+    contentObject
   ];
   let chunks=[Buffer.from('%PDF-1.4\n','ascii')],offsets=[0],length=chunks[0].length;
   for(let i=1;i<objects.length;i++){
